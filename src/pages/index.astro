@@ -18,6 +18,7 @@ const groups = [
   { title: "Société", items: [["logement", "Logement"], ["education", "Éducation"], ["alimentation-agriculture", "Alimentation et agriculture"]] },
   { title: "Justice et État", items: [["delinquance", "Délinquance"], ["prisons", "Prisons"], ["defense", "Défense"]] },
 ];
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 ---
 <Base title="La France en chiffres">
   <h1>La France en chiffres</h1>
@@ -31,7 +32,7 @@ const groups = [
         <h2 class="group-title">{g.title}</h2>
         <ul class="topic-grid">
           {g.items.map(([slug, label]) => live.has(slug)
-            ? <li><a href={`/${slug}/`}>{label}</a></li>
+            ? <li><a href={`${base}/${slug}/`}>{label}</a></li>
             : <li class="soon">{label} <small>· bientôt</small></li>)}
         </ul>
       </>

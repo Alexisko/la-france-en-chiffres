@@ -9,9 +9,11 @@ import * as Plot from "@observablehq/plot";
 import { csvParse, autoType } from "d3-dsv";
 import { chartById } from "./registry.js";
 
+// Les URL de données commencent par « /data/… » ; on y ajoute le préfixe du site (GitHub Pages).
+const withBase = (url) => (url.startsWith("/") ? import.meta.env.BASE_URL.replace(/\/$/, "") + url : url);
 const cache = new Map();
 function load(url) {
-  if (!cache.has(url)) cache.set(url, fetch(url).then((r) => r.text()).then((t) => csvParse(t, autoType)));
+  if (!cache.has(url)) cache.set(url, fetch(withBase(url)).then((r) => r.text()).then((t) => csvParse(t, autoType)));
   return cache.get(url);
 }
 

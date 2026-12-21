@@ -3,6 +3,7 @@ import "../styles/global.css";
 interface Props { title: string; description?: string; embedded?: boolean }
 const { title, description = "Les statistiques publiques françaises, en graphiques clairs et sourcés.", embedded = false } = Astro.props;
 const fullTitle = title === "La France en chiffres" ? title : `${title} | La France en chiffres`;
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 ---
 <!doctype html>
 <html lang="fr">
@@ -11,18 +12,18 @@ const fullTitle = title === "La France en chiffres" ? title : `${title} | La Fra
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
   </head>
   <body class={embedded ? "embedded" : ""}>
     {!embedded && (
       <header class="site-header">
         <div class="wrap header-inner">
-          <a class="logo" href="/">La France <span>en chiffres</span></a>
+          <a class="logo" href={`${base}/`}>La France <span>en chiffres</span></a>
           <nav class="main-nav">
-            <a href="/#themes">Thèmes</a>
-            <a href="/graphiques/">Tous les graphiques</a>
-            <a href="/mises-a-jour/">Mises à jour</a>
-            <a href="/a-propos/">À propos</a>
+            <a href={`${base}/#themes`}>Thèmes</a>
+            <a href={`${base}/graphiques/`}>Tous les graphiques</a>
+            <a href={`${base}/mises-a-jour/`}>Mises à jour</a>
+            <a href={`${base}/a-propos/`}>À propos</a>
           </nav>
         </div>
       </header>
