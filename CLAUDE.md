@@ -13,6 +13,8 @@ Site statique Astro + Observable Plot. Contenu en français.
 - Sources : croiser plusieurs producteurs ; l'Insee doit toujours figurer quand il produit la donnée (population, prix, comptes).
 - Couleurs : `--accent` pour la France / la série principale, `--muted-mark` pour les autres.
 - Données : CSV tidy dans `public/data/<page>/`, produits par `scripts/`. Les valeurs provisoires portent `status=p`.
+- Publication : GitHub Pages sous `/la-france-en-chiffres/` (push sur `main` = déploiement). Liens internes
+  `${base}/…` (base = `import.meta.env.BASE_URL` sans barre finale), jamais `href="/…"`.
 - Vérifier avec `npm run build` puis une capture de la page.
 
 ## Méthode de travail avec Alexis

@@ -11,6 +11,14 @@ npm run dev          # http://localhost:4321
 npm run build        # site statique dans dist/
 ```
 
+## Publication
+
+Le site est publié sur GitHub Pages : https://alexisko.github.io/la-france-en-chiffres/
+Chaque push sur `main` le reconstruit et le déploie (`.github/workflows/deploy.yml`).
+Le site vit sous `/la-france-en-chiffres/` (`base` dans `astro.config.mjs`) : écrire les liens internes
+`${base}/…` avec `const base = import.meta.env.BASE_URL.replace(/\/$/, "")`. Les URL de données
+`/data/…` des graphiques restent telles quelles, `render.js` ajoute le préfixe.
+
 ## Mettre à jour les données
 
 Chaque page a un script qui télécharge ses données et écrit un CSV dans `public/data/<page>/`.
@@ -18,6 +26,7 @@ Les CSV sont versionnés : le site se construit sans accès réseau.
 
 ```sh
 npm run data:depenses-publiques   # Eurostat gov_10a_main, gov_10a_exp, nama_10_gdp → public/data/depenses-publiques/
+npm run data:impots               # Eurostat gov_10a_taxag → public/data/impots/ (utilise le PIB de depenses-publiques)
 ```
 
 ## Organisation
