@@ -1,0 +1,46 @@
+# La France en chiffres
+
+Les statistiques publiques françaises sur les grandes questions du pays, en graphiques clairs,
+sourcés et réutilisables. Inspiré de [UK by Numbers](https://ukbynumbers.org/) de Hannah Ritchie.
+
+## Démarrer
+
+```sh
+npm install
+npm run dev          # http://localhost:4321
+npm run build        # site statique dans dist/
+```
+
+## Mettre à jour les données
+
+Chaque page a un script qui télécharge ses données et écrit un CSV dans `public/data/<page>/`.
+Les CSV sont versionnés : le site se construit sans accès réseau.
+
+```sh
+npm run data:depenses-publiques   # Eurostat gov_10a_main, gov_10a_exp, nama_10_gdp → public/data/depenses-publiques/
+```
+
+## Organisation
+
+```
+scripts/                  scripts de téléchargement des données (un par source)
+public/data/<page>/       données « tidy » en CSV, servies telles quelles (téléchargement)
+src/charts/<page>.js      définition des graphiques d'une page (métadonnées + Observable Plot)
+src/charts/registry.js    liste des pages et de leurs graphiques
+src/charts/render.js      rendu des graphiques dans le navigateur
+src/components/           Chart (figure + source + CSV + intégration), Toc
+src/pages/<page>.astro    texte de la page ; les chiffres cités sont calculés depuis les CSV
+src/pages/graphiques/     page de chaque graphique (/graphiques/<id>/) et version iframe (/embed/)
+```
+
+## Ajouter une page
+
+1. Écrire `scripts/fetch-<source>.mjs` et l'ajouter dans `package.json` (`data:<page>`).
+2. Créer `src/charts/<page>.js` (copier `depenses-publiques.js`) et l'ajouter dans `registry.js`.
+3. Créer `src/pages/<page>.astro` : sections numérotées, un graphique par section, « À propos des données » à la fin.
+4. Ajouter une ligne dans `src/pages/mises-a-jour.astro`.
+
+## Licences
+
+Code : MIT. Graphiques : CC BY 4.0. Données : licence de leur producteur (Eurostat : réutilisation
+libre avec mention de la source ; données publiques françaises : Licence Ouverte Etalab 2.0).

@@ -1,0 +1,32 @@
+---
+// Un graphique : titre, sous-titre, zone de dessin, source, téléchargement, intégration.
+import { chartById } from "../charts/registry.js";
+interface Props { id: string; embedded?: boolean }
+const { id, embedded = false } = Astro.props;
+const c = chartById[id];
+if (!c) throw new Error(`Graphique inconnu : ${id}`);
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const permalink = `${base}/graphiques/${c.id}/`;
+---
+<figure class:list={["chart", { "chart-wide": c.wide && !embedded }]} data-chart={c.id} id={c.id}>
+  <figcaption>
+    <h3 class="chart-title">{embedded ? c.title : <a href={permalink}>{c.title}</a>}</h3>
+    <p class="chart-subtitle">{c.subtitle}</p>
+  </figcaption>
+  <div class="chart-plot" aria-label={c.title}><p class="chart-loading">Chargement…</p></div>
+  <footer class="chart-footer">
+    <p><strong>Source :</strong> <a href={c.source.url}>{c.source.name}</a>.</p>
+    {c.notes && <p><strong>Note :</strong> {c.notes}</p>}
+    <p class="chart-actions">
+      {[].concat(c.data).map((d, i, all) => (
+        <a href={`${base}${d}`} download>{all.length > 1 ? `Données ${i + 1} (CSV)` : "Données (CSV)"}</a>
+      ))}
+      <a href={permalink}>Lien permanent et intégration</a>
+      <span>La France en chiffres · CC BY 4.0</span>
+    </p>
+  </footer>
+</figure>
+<script>
+  import { renderAll } from "../charts/render.js";
+  renderAll();
+</script>

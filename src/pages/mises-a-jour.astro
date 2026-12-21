@@ -1,0 +1,15 @@
+---
+import Base from "../layouts/Base.astro";
+// Journal des mises à jour, le plus récent en premier.
+const updates = [
+  { date: "2026-12-20", text: "Dépenses publiques : dépense totale jusqu'en 2025, premier graphique en euros constants, explorateur par fonction et sous-fonction depuis 1995." },
+  { date: "2026-12-16", text: "Dépenses publiques : treemap des dépenses par sous-fonction, en Md€ ou par habitant (population Insee)." },
+  { date: "2026-12-16", text: "Lancement du projet : première page, Dépenses publiques." },
+];
+---
+<Base title="Mises à jour">
+  <h1>Mises à jour</h1>
+  <ul>
+    {updates.map((u) => <li><time datetime={u.date}>{new Date(u.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</time> · {u.text}</li>)}
+  </ul>
+</Base>

@@ -1,0 +1,13 @@
+---
+import Base from "../../layouts/Base.astro";
+import { topics } from "../../charts/registry.js";
+---
+<Base title="Tous les graphiques">
+  <h1>Tous les graphiques</h1>
+  {topics.map((t) => (
+    <>
+      <h2><a href={`/${t.slug}/`}>{t.title}</a></h2>
+      <ul>{t.charts.map((c) => <li><a href={`/graphiques/${c.id}/`}>{c.title}</a></li>)}</ul>
+    </>
+  ))}
+</Base>

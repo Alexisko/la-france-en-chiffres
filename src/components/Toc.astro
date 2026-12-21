@@ -1,0 +1,15 @@
+---
+interface Item { id: string; label: string; children?: Item[] }
+const { items } = Astro.props as { items: Item[] };
+---
+<nav class="toc" aria-label="Sur cette page">
+  <p class="toc-title">Sur cette page</p>
+  <ol>
+    {items.map((s) => (
+      <li>
+        <a href={`#${s.id}`}>{s.label}</a>
+        {s.children && <ol>{s.children.map((c) => <li><a href={`#${c.id}`}>{c.label}</a></li>)}</ol>}
+      </li>
+    ))}
+  </ol>
+</nav>

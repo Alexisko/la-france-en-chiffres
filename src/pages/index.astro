@@ -1,0 +1,40 @@
+---
+import Base from "../layouts/Base.astro";
+import { topics } from "../charts/registry.js";
+const live = new Set(topics.map((t) => t.slug));
+// Arborescence des thèmes (voir PLAN.md). Les pages non publiées apparaissent « bientôt ».
+const groups = [
+  { title: "Économie", items: [
+    ["depenses-publiques", "Dépenses publiques"], ["impots", "Impôts et prélèvements obligatoires"],
+    ["dette-deficit", "Dette et déficit"], ["croissance", "Croissance et productivité"],
+    ["emploi-salaires", "Emploi et salaires"], ["retraites", "Retraites"], ["cout-de-la-vie", "Coût de la vie"] ] },
+  { title: "Pauvreté et inégalités", items: [["pauvrete", "Pauvreté"], ["inegalites", "Inégalités"]] },
+  { title: "Santé", items: [
+    ["systeme-de-sante", "Système de santé"], ["esperance-de-vie", "Espérance de vie"],
+    ["sante-enfant-maternite", "Santé de l'enfant et maternité"], ["tabac-alcool-obesite", "Tabac, alcool, obésité"] ] },
+  { title: "Énergie et environnement", items: [
+    ["energie", "Production et consommation d'énergie"], ["prix-energie", "Prix de l'énergie"],
+    ["emissions", "Émissions de gaz à effet de serre"], ["pollution-air", "Pollution de l'air"] ] },
+  { title: "Société", items: [["logement", "Logement"], ["education", "Éducation"], ["alimentation-agriculture", "Alimentation et agriculture"]] },
+  { title: "Justice et État", items: [["delinquance", "Délinquance"], ["prisons", "Prisons"], ["defense", "Défense"]] },
+];
+---
+<Base title="La France en chiffres">
+  <h1>La France en chiffres</h1>
+  <p class="lede">
+    Les statistiques publiques sur les grandes questions du pays, en graphiques clairs, sourcés et
+    réutilisables. Un site indépendant et non partisan.
+  </p>
+  <section id="themes">
+    {groups.map((g) => (
+      <>
+        <h2 class="group-title">{g.title}</h2>
+        <ul class="topic-grid">
+          {g.items.map(([slug, label]) => live.has(slug)
+            ? <li><a href={`/${slug}/`}>{label}</a></li>
+            : <li class="soon">{label} <small>· bientôt</small></li>)}
+        </ul>
+      </>
+    ))}
+  </section>
+</Base>

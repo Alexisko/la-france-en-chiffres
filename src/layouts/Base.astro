@@ -1,0 +1,40 @@
+---
+import "../styles/global.css";
+interface Props { title: string; description?: string; embedded?: boolean }
+const { title, description = "Les statistiques publiques françaises, en graphiques clairs et sourcés.", embedded = false } = Astro.props;
+const fullTitle = title === "La France en chiffres" ? title : `${title} | La France en chiffres`;
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class={embedded ? "embedded" : ""}>
+    {!embedded && (
+      <header class="site-header">
+        <div class="wrap header-inner">
+          <a class="logo" href="/">La France <span>en chiffres</span></a>
+          <nav class="main-nav">
+            <a href="/#themes">Thèmes</a>
+            <a href="/graphiques/">Tous les graphiques</a>
+            <a href="/mises-a-jour/">Mises à jour</a>
+            <a href="/a-propos/">À propos</a>
+          </nav>
+        </div>
+      </header>
+    )}
+    <main class={embedded ? "" : "wrap"}><slot /></main>
+    {!embedded && (
+      <footer class="site-footer">
+        <div class="wrap">
+          <p>Site indépendant, non partisan et non officiel. Les graphiques sont réutilisables librement sous licence <a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a> ; les données restent créditées à leur producteur.</p>
+          <p>Inspiré de <a href="https://ukbynumbers.org/">UK by Numbers</a> de Hannah Ritchie.</p>
+        </div>
+      </footer>
+    )}
+  </body>
+</html>

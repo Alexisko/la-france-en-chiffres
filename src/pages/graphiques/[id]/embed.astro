@@ -1,0 +1,14 @@
+---
+// Version intégrable (iframe) d'un graphique : la figure seule.
+import Base from "../../../layouts/Base.astro";
+import Chart from "../../../components/Chart.astro";
+import { allCharts } from "../../../charts/registry.js";
+export function getStaticPaths() {
+  return allCharts.map((c) => ({ params: { id: c.id } }));
+}
+const { id } = Astro.params;
+const chart = allCharts.find((c) => c.id === id)!;
+---
+<Base title={chart.title} embedded>
+  <Chart id={id} embedded />
+</Base>

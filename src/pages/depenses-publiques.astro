@@ -1,0 +1,193 @@
+---
+import Base from "../layouts/Base.astro";
+import Chart from "../components/Chart.astro";
+import Toc from "../components/Toc.astro";
+import { readCsv } from "../lib/data.js";
+import { fmt } from "../charts/format.js";
+import { FONCTIONS, PAYS, totalConstant, partDuPib } from "../charts/depenses-publiques.js";
+
+// Chiffres clés calculés depuis les données
+// Dépense totale (gov_10a_main) : la série la plus à jour, pour la section 1
+const totales = readCsv("/data/depenses-publiques/depenses-totales.csv");
+const pib = readCsv("/data/depenses-publiques/pib.csv");
+const totalEur = totales.filter((r) => r.geo === "FR" && r.unit === "MIO_EUR");
+const totalPib = totales.filter((r) => r.geo === "FR" && r.unit === "PC_GDP");
+const last = totalEur.at(-1);
+const y = last.year;
+const y0 = totalPib[0].year;
+const pibLast = totalPib.at(-1).value;
+const pibFirst = totalPib[0].value;
+const peak = totalPib.reduce((a, b) => (b.value > a.value ? b : a));
+const { base, rows: constant } = totalConstant(totales, pib);
+const c0 = constant[0], c1 = constant.at(-1);
+const hausseConstante = (100 * (c1.constant - c0.constant)) / c0.constant;
+const ue = totales.find((r) => r.geo === "EU27_2020" && r.unit === "PC_GDP" && r.year === y)?.value;
+const compare = totales
+  .filter((r) => r.unit === "PC_GDP" && r.year === y && r.geo !== "EU27_2020")
+  .sort((a, b) => b.value - a.value);
+const ecartUe = pibLast - ue;
+
+// Dépense par fonction (gov_10a_exp) : publiée environ un an après la dépense totale
+const rows = readCsv("/data/depenses-publiques/cofog.csv");
+const fr = (unit, cofog) => rows.filter((r) => r.geo === "FR" && r.unit === unit && r.cofog === cofog);
+const y0f = fr("MIO_EUR", "TOTAL")[0].year;
+const totalFn = fr("MIO_EUR", "TOTAL").at(-1);
+const rangFrance = compare.findIndex((r) => r.geo === "FR") + 1;
+const ARTICLE = { FR: "la", DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
+const avecArticle = (g) => { const a = ARTICLE[g] ?? ""; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`.trim(); };
+const devant = compare.slice(0, rangFrance - 1).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
+const byFn = Object.keys(FONCTIONS)
+  .map((code) => ({ code, label: FONCTIONS[code], v: fr("MIO_EUR", code).at(-1).value }))
+  .sort((a, b) => b.v - a.v);
+const social = byFn.find((f) => f.code === "GF10");
+const part = (v) => fmt.int((100 * v) / totalFn.value);
+const parFonctionPib = partDuPib(rows, pib);
+const delta = (code) => {
+  // Arrondis à une décimale avant la différence, pour que l'écart affiché corresponde aux niveaux affichés
+  const s = parFonctionPib.filter((r) => r.cofog === code).map((r) => Math.round(r.value * 10) / 10);
+  return { from: s[0], to: s.at(-1), d: s.at(-1) - s[0] };
+};
+const sante = delta("GF07"), protec = delta("GF10"), generaux = delta("GF01"), defense = delta("GF02");
+const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
+const p1 = (x) => `${fmt.dec1(x)} %`;
+
+// Détail par sous-fonction et population (Insee) pour le texte de la section 2
+const detail = readCsv("/data/depenses-publiques/cofog-detail.csv");
+const yfn = totalFn.year;
+const pop = readCsv("/data/population/population-france.csv");
+const yd = Math.max(...detail.map((r) => r.year));
+const popMoy = (pop.find((r) => r.year === yd).population_1er_janvier + (pop.find((r) => r.year === yd + 1) ?? pop.find((r) => r.year === yd)).population_1er_janvier) / 2;
+const sf = (code) => detail.find((r) => r.cofog === code).value;
+const parHab = (v) => `${fmt.int((v * 1e6) / popMoy)} €`;
+const totalDetail = detail.filter((r) => r.parent === "TOTAL").reduce((a, r) => a + r.value, 0);
+// Premier poste : la vieillesse, et de combien elle dépasse la deuxième sous-fonction
+const sousFonctions = detail.filter((r) => r.parent !== "TOTAL").sort((a, b) => b.value - a.value);
+const vieillessePremier = sousFonctions[0].cofog === "GF1002";
+const deLoin = vieillessePremier && sousFonctions[0].value > 2 * sousFonctions[1].value ? "de loin " : "";
+const interetsDefense = sf("GF0107") > sf("GF02") ? "qui dépassent les dépenses de défense" : "inférieurs aux dépenses de défense";
+
+const toc = [
+  { id: "combien", label: "1. Combien dépensent les administrations publiques", children: [
+    { id: "total", label: "1.1 Dépenses totales" },
+    { id: "pib", label: "1.2 En part du PIB" },
+    { id: "europe", label: "1.3 Comparaison européenne" },
+  ] },
+  { id: "fonctions", label: "2. À quoi sert l'argent public" },
+  { id: "evolution", label: "3. Comment les dépenses ont évolué", children: [
+    { id: "par-fonction", label: "3.1 Par grande fonction" },
+    { id: "explorer", label: "3.2 Explorer une fonction" },
+  ] },
+  { id: "donnees", label: "4. À propos des données" },
+];
+---
+<Base title="Dépenses publiques" description={`Les administrations publiques françaises ont dépensé ${fmt.md(last.value / 1000)} en ${y}, soit ${fmt.pct(pibLast)} du PIB.`}>
+  <h1>Dépenses publiques</h1>
+  <p class="lede">
+    En {y}, l'État, la sécurité sociale et les collectivités locales ont dépensé ensemble
+    <strong>{fmt.md(last.value / 1000)}</strong>, soit <strong>{fmt.pct(pibLast)} du PIB</strong>.
+    La protection sociale en reçoit {part(social.v)} %{yfn !== y ? ` (en ${yfn})` : ""}, d'abord pour les retraites.
+  </p>
+  <p class="meta">Dernière mise à jour : décembre 2026 · Données {y0}–{y}</p>
+
+  <Toc items={toc} />
+
+  <h2 id="combien"><span class="num">1</span>Combien dépensent les administrations publiques</h2>
+
+  <h3 id="total"><span class="num">1.1</span>Dépenses totales</h3>
+  <p>
+    Les administrations publiques ont dépensé {fmt.md(last.value / 1000)} en {y}. Une fois l'inflation
+    corrigée, la dépense a {hausseConstante >= 0 ? "augmenté" : "baissé"} de {fmt.int(Math.abs(hausseConstante))} % depuis {c0.year} :
+    elle était alors de {fmt.md(c0.constant)} en euros de {base}. Une partie de cette hausse accompagne la
+    croissance de l'économie : la part du PIB, juste en dessous, corrige aussi cet effet.
+  </p>
+  <Chart id="depenses-publiques-total" />
+
+  <h3 id="pib"><span class="num">1.2</span>En part du PIB</h3>
+  <p>
+    Rapportées à la richesse produite, les dépenses publiques représentaient {fmt.pct(pibLast)} du PIB
+    en {y}, contre {fmt.pct(pibFirst)} en {y0}. Le maximum, {fmt.pct(peak.value)}, a été atteint en
+    {peak.year}{peak.year === 2020 ? ", année de la crise sanitaire" : ""}.
+  </p>
+  <Chart id="depenses-publiques-pib" />
+
+  <h3 id="europe"><span class="num">1.3</span>Comparaison européenne</h3>
+  <p>
+    La France dépense {ecartUe >= 0 ? "plus" : "moins"} que l'ensemble de l'Union européenne ({fmt.pct(ue)} du PIB en {y},
+    soit un écart de {pts(ecartUe)}).
+    {rangFrance === 1
+      ? "Elle a le niveau le plus élevé des pays comparés ici."
+      : `Parmi les pays comparés ici, elle se classe au ${rangFrance}${rangFrance === 1 ? "er" : "e"} rang, derrière ${devant.join(", ")}.`}
+  </p>
+  <Chart id="depenses-publiques-europe" />
+
+  <h2 id="fonctions"><span class="num">2</span>À quoi sert l'argent public</h2>
+  <p>
+    Rapportée à la population, la dépense publique représente {parHab(totalDetail)} par habitant en {yd},
+    dernière année détaillée par fonction. La protection sociale en absorbe {part(social.v)} %, soit
+    {fmt.md(social.v / 1000)}. La vieillesse en est {vieillessePremier ? `${deLoin}le premier poste` : "l'un des principaux postes"} :
+    {fmt.md(sf("GF1002") / 1000)}, surtout des retraites, mais aussi le minimum vieillesse et l'aide à l'autonomie
+    des personnes âgées. S'y ajoutent {fmt.md(sf("GF1003") / 1000)} versés aux survivants, surtout des pensions de réversion.
+  </p>
+  <p>
+    Parmi les autres postes : la santé ({fmt.md(sf("GF07") / 1000)}, dont {fmt.md(sf("GF0703") / 1000)} pour les hôpitaux),
+    l'enseignement ({fmt.md(sf("GF09") / 1000)}) et les intérêts de la dette ({fmt.md(sf("GF0107") / 1000)}),
+    {interetsDefense} ({fmt.md(sf("GF02") / 1000)}).
+  </p>
+  <Chart id="depenses-publiques-treemap" />
+
+  <h2 id="evolution"><span class="num">3</span>Comment les dépenses ont évolué</h2>
+
+  <h3 id="par-fonction"><span class="num">3.1</span>Par grande fonction</h3>
+  <p>
+    Depuis {y0f}, la santé a gagné {pts(sante.d)} de PIB ({p1(sante.from)} → {p1(sante.to)})
+    et la protection sociale {pts(protec.d)} ({p1(protec.from)} → {p1(protec.to)}).
+    Les services généraux, qui incluent les intérêts de la dette, ont reculé de {pts(generaux.d)}
+    ({p1(generaux.from)} → {p1(generaux.to)}), et la défense de {pts(defense.d)} ({p1(defense.from)} → {p1(defense.to)}).
+  </p>
+  <Chart id="depenses-publiques-fonctions-evolution" />
+
+  <h3 id="explorer"><span class="num">3.2</span>Explorer une fonction</h3>
+  <p>
+    Une dépense peut peser peu dans le total et avoir beaucoup changé pour ceux qui en dépendent.
+    Choisissez une fonction ou l'une de ses sous-fonctions pour suivre sa dépense depuis {y0f}, en euros
+    constants, en part du PIB ou en part de la dépense publique.
+  </p>
+  <Chart id="depenses-publiques-explorateur" />
+
+  <h2 id="donnees"><span class="num">4</span>À propos des données</h2>
+  <p>
+    <strong>Périmètre.</strong> Les « administrations publiques » (secteur S13 de la comptabilité nationale)
+    regroupent l'État et ses opérateurs, les administrations de sécurité sociale (régimes de retraite,
+    assurance maladie, Unédic…) et les administrations publiques locales. Les transferts entre elles sont
+    consolidés, c'est-à-dire comptés une seule fois.
+  </p>
+  <p>
+    <strong>Fonctions.</strong> La ventilation suit la classification internationale des fonctions des
+    administrations publiques (CFAP, ou COFOG en anglais), définie par les Nations unies et utilisée par tous
+    les pays européens, ce qui rend les comparaisons possibles.
+  </p>
+  <p>
+    <strong>Sources.</strong> Les données sont produites par l'Insee dans les comptes nationaux et transmises
+    à Eurostat, d'où elles sont téléchargées. La dépense totale vient du jeu
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table">gov_10a_main</a>,
+    mis à jour en avril et en octobre ; la ventilation par fonction vient du jeu
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10a_exp/default/table">gov_10a_exp</a>,
+    publié une fois par an, environ quatorze mois après la fin de l'année.{yfn !== y ? ` C'est pourquoi la dépense totale
+    va jusqu'à ${y} et le détail par fonction jusqu'à ${yfn}.` : ""} Les dernières années sont provisoires et peuvent être révisées.
+  </p>
+  <p>
+    <strong>Euros constants.</strong> Les montants corrigés de l'inflation sont exprimés en euros de {base} :
+    chaque année est divisée par l'indice des prix du PIB (déflateur, Insee via Eurostat,
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/nama_10_gdp/default/table">nama_10_gdp</a>),
+    qui suit les prix de l'ensemble de la production et pas seulement ceux de la consommation.
+  </p>
+  <p>
+    <strong>Par habitant.</strong> Les montants par habitant divisent la dépense par la population moyenne de
+    l'année, calculée à partir des estimations de population de l'Insee au 1er janvier
+    (<a href="https://www.data.gouv.fr/fr/dataservices/api-melodi/">API Melodi</a>, France entière y compris Mayotte).
+  </p>
+  <p>
+    <strong>À venir.</strong> Évolution par habitant, série longue depuis 1900,
+    budgets des collectivités locales (données OFGL), et répartition des recettes et des dépenses.
+  </p>
+</Base>

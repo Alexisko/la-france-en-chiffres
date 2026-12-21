@@ -1,0 +1,22 @@
+{
+  "name": "la-france-en-chiffres",
+  "version": "1.0.0",
+  "description": "Les statistiques publiques françaises en graphiques",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "data:depenses-publiques": "node scripts/fetch-eurostat-cofog.mjs",
+    "data:population": "node scripts/fetch-insee-population.mjs",
+    "data": "npm run data:population && npm run data:depenses-publiques"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@observablehq/plot": "^0.6.19",
+    "astro": "^7.5.2",
+    "d3-dsv": "^3.0.2",
+    "d3-hierarchy": "^3.1.3"
+  },
+  "private": true,
+  "type": "module"
+}
