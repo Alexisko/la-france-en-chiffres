@@ -1,0 +1,286 @@
+---
+import Base from "../layouts/Base.astro";
+import Chart from "../components/Chart.astro";
+import Toc from "../components/Toc.astro";
+import { readCsv } from "../lib/data.js";
+import { fmt } from "../charts/format.js";
+import { PAYS } from "../charts/depenses-publiques.js";
+import { GROUPES, PANNEAUX, totalConstant, panneauxPib, partsAdministrations } from "../charts/impots.js";
+
+// Chiffres clés calculés depuis les données
+const totaux = readCsv("/data/impots/prelevements-totaux.csv");
+const pib = readCsv("/data/depenses-publiques/pib.csv");
+const totalEur = totaux.filter((r) => r.geo === "FR" && r.unit === "MIO_EUR");
+const totalPib = totaux.filter((r) => r.geo === "FR" && r.unit === "PC_GDP");
+const last = totalEur.at(-1);
+const y = last.year;
+const y0 = totalPib[0].year;
+const pibLast = totalPib.at(-1).value;
+const pibFirst = totalPib[0].value;
+const peak = totalPib.reduce((a, b) => (b.value > a.value ? b : a));
+const min = totalPib.reduce((a, b) => (b.value < a.value ? b : a));
+const { base, rows: constant } = totalConstant(totaux, pib);
+const c0 = constant[0], c1 = constant.at(-1);
+const hausseConstante = (100 * (c1.constant - c0.constant)) / c0.constant;
+
+// Comparaison européenne
+const ue = totaux.find((r) => r.geo === "EU27_2020" && r.unit === "PC_GDP" && r.year === y)?.value;
+const compare = totaux
+  .filter((r) => r.unit === "PC_GDP" && r.year === y && r.geo !== "EU27_2020")
+  .sort((a, b) => b.value - a.value);
+const rangFrance = compare.findIndex((r) => r.geo === "FR") + 1;
+const ecartUe = pibLast - ue;
+const ARTICLE = { DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
+const avecArticle = (g) => { const a = ARTICLE[g] ?? ""; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`.trim(); };
+const devant = compare.slice(0, rangFrance - 1).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
+const suivant = compare[rangFrance];
+
+// Structure de la dernière année
+const structure = readCsv("/data/impots/structure.csv");
+const ys = Math.max(...structure.map((r) => r.year));
+const cat = (c, year = ys) => structure.find((r) => r.categorie === c && r.year === year).value;
+const groupe = (g) => structure.filter((r) => r.groupe === g && r.year === ys).reduce((a, r) => a + r.value, 0);
+const totalStructure = Object.keys(GROUPES).reduce((a, g) => a + groupe(g), 0);
+const part = (v) => fmt.int((100 * v) / totalStructure);
+const md = (v) => fmt.md(v / 1000);
+const pop = readCsv("/data/population/population-france.csv");
+const popMoy = (pop.find((r) => r.year === ys).population_1er_janvier + (pop.find((r) => r.year === ys + 1) ?? pop.find((r) => r.year === ys)).population_1er_janvier) / 2;
+const parHab = (v) => `${fmt.int((v * 1e6) / popMoy)} €`;
+const groupesTries = Object.keys(GROUPES).sort((a, b) => groupe(b) - groupe(a));
+const premierGroupe = groupesTries[0];
+const cotisations = groupe("cotisations");
+const csgEtIr = cat("revenu-menages");
+const tvaPlusGrosseTaxe = cat("tva") > cat("revenu-menages") ? "le premier impôt" : "l'un des premiers impôts";
+
+// Guide des principaux prélèvements : taux légaux (guide-taux.csv, relevés sur les sites officiels)
+const guideTaux = readCsv("/data/impots/guide-taux.csv");
+const param = (impot, p) => guideTaux.find((r) => r.impot === impot && r.parametre === p).valeur;
+const taux = (impot, p) => fmt.pct(param(impot, p));
+const euros = (v) => `${fmt.int(v)} €`;
+const tauxIr = String(param("ir", "taux_tranches")).split(";").map((x) => fmt.pct(+x));
+const anneeBareme = new Date(guideTaux.find((r) => r.impot === "ir").verifie_le).getFullYear() - 1;
+const guideTotal = cotisations + csgEtIr + cat("tva") + cat("societes");
+
+// Évolution par catégorie, en points de PIB
+const parPanneau = panneauxPib(structure, pib);
+const delta = (i) => {
+  const s = parPanneau.filter((r) => r.panneau === PANNEAUX[i][0]).map((r) => Math.round(r.value * 10) / 10);
+  return { from: s[0], to: s.at(-1), d: s.at(-1) - s[0] };
+};
+const employeurs = delta(0), revenusMenages = delta(1), salaries = delta(3);
+const yp0 = parPanneau[0].year;
+const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
+const p1 = (x) => `${fmt.dec1(x)} %`;
+// Bascule cotisations salariales → CSG en 1998
+const bascule = { cot: cat("cotisations-salaries", 1997) - cat("cotisations-salaries", 1998), rev: cat("revenu-menages", 1998) - cat("revenu-menages", 1997) };
+// Autres impôts courants (taxe d'habitation, ISF puis IFI) : du maximum à la dernière année
+const autres = structure.filter((r) => r.categorie === "autres-revenus-patrimoine");
+const autresMax = autres.reduce((a, b) => (b.value > a.value ? b : a));
+
+// Administrations qui reçoivent les prélèvements
+const adm = partsAdministrations(readCsv("/data/impots/administrations.csv"));
+const ya0 = Math.min(...adm.map((r) => r.year)), ya1 = Math.max(...adm.map((r) => r.year));
+const pa = (s, year) => adm.find((r) => r.sector === s && r.year === year).part;
+const secu0 = pa("S1314", ya0), secu1 = pa("S1314", ya1), etat0 = pa("S1311", ya0), etat1 = pa("S1311", ya1);
+const loc0 = pa("S1313", ya0), loc1 = pa("S1313", ya1);
+const secuMd = adm.find((r) => r.sector === "S1314" && r.year === ya1).value;
+
+const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+const toc = [
+  { id: "combien", label: "1. Combien rapportent les prélèvements obligatoires", children: [
+    { id: "total", label: "1.1 Montant total" },
+    { id: "pib", label: "1.2 En part du PIB" },
+    { id: "europe", label: "1.3 Comparaison européenne" },
+  ] },
+  { id: "structure", label: "2. D'où vient l'argent", children: [
+    { id: "categories", label: "2.1 Par catégorie" },
+    { id: "guide", label: "2.2 Les principaux prélèvements en bref" },
+  ] },
+  { id: "evolution", label: "3. Comment la structure a évolué" },
+  { id: "administrations", label: "4. Qui reçoit les prélèvements" },
+  { id: "donnees", label: "5. À propos des données" },
+];
+---
+<Base title="Impôts et prélèvements obligatoires" description={`Les prélèvements obligatoires ont rapporté ${md(last.value)} en ${y}, soit ${fmt.pct(pibLast)} du PIB.`}>
+  <h1>Impôts et prélèvements obligatoires</h1>
+  <p class="lede">
+    En {y}, les impôts et les cotisations sociales obligatoires ont rapporté
+    <strong>{md(last.value)}</strong> aux administrations publiques, soit <strong>{fmt.pct(pibLast)} du PIB</strong>.
+    Les cotisations sociales en sont la première source : {part(cotisations)} % du total.
+  </p>
+  <p class="meta">Dernière mise à jour : décembre 2026 · Données {y0}–{y}</p>
+
+  <Toc items={toc} />
+
+  <h2 id="combien"><span class="num">1</span>Combien rapportent les prélèvements obligatoires</h2>
+
+  <h3 id="total"><span class="num">1.1</span>Montant total</h3>
+  <p>
+    Les prélèvements obligatoires ont rapporté {md(last.value)} en {y}. Une fois l'inflation corrigée, ils ont
+    {hausseConstante >= 0 ? "augmenté" : "baissé"} de {fmt.int(Math.abs(hausseConstante))} % depuis {c0.year} :
+    ils étaient alors de {fmt.md(c0.constant)} en euros de {base}. Comme pour les dépenses, une grande partie
+    de cette hausse suit la croissance de l'économie.
+  </p>
+  <Chart id="impots-total" />
+
+  <h3 id="pib"><span class="num">1.2</span>En part du PIB</h3>
+  <p>
+    Rapportés à la richesse produite, les prélèvements obligatoires représentaient {fmt.pct(pibLast)} du PIB en {y},
+    contre {fmt.pct(pibFirst)} en {y0}. Le taux est resté dans une bande étroite : de {fmt.pct(min.value)} en {min.year}
+    à {fmt.pct(peak.value)} en {peak.year}, son niveau le plus élevé.
+  </p>
+  <Chart id="impots-pib" />
+
+  <h3 id="europe"><span class="num">1.3</span>Comparaison européenne</h3>
+  <p>
+    La France prélève {ecartUe >= 0 ? "plus" : "moins"} que l'ensemble de l'Union européenne ({fmt.pct(ue)} du PIB en {y},
+    soit un écart de {pts(ecartUe)}).
+    {rangFrance === 1
+      ? `Elle a le taux le plus élevé des pays comparés ici, devant ${avecArticle(suivant.geo)} (${fmt.pct(suivant.value)}).`
+      : `Parmi les pays comparés ici, elle se classe au ${rangFrance}e rang, derrière ${devant.join(", ")}.`}
+    Ces écarts reflètent en partie l'organisation de la protection sociale : quand les retraites ou la santé passent
+    par des régimes publics, elles sont financées par des prélèvements obligatoires.
+  </p>
+  <Chart id="impots-europe" />
+
+  <h2 id="structure"><span class="num">2</span>D'où vient l'argent</h2>
+
+  <h3 id="categories"><span class="num">2.1</span>Par catégorie</h3>
+  <p>
+    Rapportés à la population, les prélèvements obligatoires représentent {parHab(totalStructure)} par habitant en {ys}.
+    {premierGroupe === "cotisations" ? "Le premier bloc est celui des cotisations sociales" : `Le premier bloc est celui des ${GROUPES[premierGroupe].toLowerCase()}`}
+    ({md(groupe(premierGroupe))}, {part(groupe(premierGroupe))} %), versées surtout par les employeurs ({md(cat("cotisations-employeurs"))}).
+    Elles financent principalement les retraites, l'assurance maladie et l'assurance chômage.
+  </p>
+  <p>
+    Les impôts sur le revenu des ménages rapportent {md(csgEtIr)}. Ils regroupent l'impôt sur le revenu, mais aussi la
+    CSG et la CRDS, que les comptes nationaux classent comme des impôts et non comme des cotisations. La TVA,
+    {tvaPlusGrosseTaxe} pris isolément, rapporte {md(cat("tva"))}, et l'impôt sur les sociétés {md(cat("societes"))}.
+  </p>
+  <Chart id="impots-treemap" />
+
+  <h3 id="guide"><span class="num">2.2</span>Les principaux prélèvements en bref</h3>
+  <p>
+    Cinq prélèvements rapportent à eux seuls {fmt.int((100 * guideTotal) / totalStructure)} % du total. Voici, pour chacun,
+    qui le paie et comment il est calculé, dans ses grandes lignes.
+  </p>
+  <div class="guide">
+    <section>
+      <h4>Cotisations sociales <span>{md(cotisations)} en {ys}</span></h4>
+      <p><strong>Qui paie :</strong> les employeurs, qui en versent la plus grande partie ({md(cat("cotisations-employeurs"))}),
+        et les salariés, sur leur fiche de paie ({md(cat("cotisations-salaries"))}). Les indépendants paient leurs propres cotisations.</p>
+      <p><strong>Comment c'est calculé :</strong> un pourcentage du salaire brut, différent selon ce qu'il finance (retraite,
+        maladie, chômage, famille…). Certaines cotisations ne portent que sur la partie du salaire située sous un plafond.
+        Les cotisations des employeurs sont fortement allégées sur les salaires proches du Smic. À la différence des impôts,
+        les cotisations ouvrent des droits : pension de retraite, indemnités chômage.</p>
+    </section>
+    <section>
+      <h4>CSG et CRDS <span>comprises dans les {md(csgEtIr)} d'impôts sur le revenu des ménages</span></h4>
+      <p><strong>Qui paie :</strong> toutes les personnes qui résident en France, sur presque tous leurs revenus : salaires,
+        pensions, allocations chômage, revenus du patrimoine et de l'épargne. Les petites retraites en sont exonérées ou paient un taux réduit.</p>
+      <p><strong>Comment c'est calculé :</strong> un taux fixe selon le type de revenu, sans barème ni quotient familial, prélevé directement
+        sur le revenu. La CSG est de {taux("csg", "activite")} sur les salaires, {taux("csg", "pensions_taux_normal")} sur les pensions
+        (taux normal) et {taux("csg", "patrimoine")} sur les revenus du patrimoine. La CRDS ajoute {taux("crds", "tous_revenus")}.</p>
+    </section>
+    <section>
+      <h4>Impôt sur le revenu <span>compris dans les {md(csgEtIr)} d'impôts sur le revenu des ménages</span></h4>
+      <p><strong>Qui paie :</strong> les foyers fiscaux, selon l'ensemble de leurs revenus. Une partie des foyers, aux revenus
+        les plus faibles, ne paie pas d'impôt sur le revenu.</p>
+      <p><strong>Comment c'est calculé :</strong> le revenu imposable du foyer est divisé en « parts » selon la situation familiale
+        (quotient familial). On applique ensuite à chaque part un barème progressif : {tauxIr.join(", ").replace(/, ([^,]*)$/, " et $1")},
+        chaque taux ne portant que sur la tranche de revenu correspondante. Rien n'est dû jusqu'à {euros(param("ir", "seuil_tranche_11"))} par part,
+        et le taux de {tauxIr.at(-1)} ne s'applique qu'au-delà de {euros(param("ir", "seuil_tranche_45"))} par part. L'impôt est prélevé à la source.</p>
+    </section>
+    <section>
+      <h4>TVA <span>{md(cat("tva"))} en {ys}</span></h4>
+      <p><strong>Qui paie :</strong> le consommateur final, car elle est incluse dans le prix. Les entreprises la collectent
+        et la reversent à l'État, après avoir déduit la TVA qu'elles ont elles-mêmes payée sur leurs achats.</p>
+      <p><strong>Comment c'est calculé :</strong> un pourcentage du prix hors taxe. Le taux normal est de {taux("tva", "taux_normal")}.
+        Des taux plus bas s'appliquent à certains biens : {taux("tva", "taux_intermediaire")} pour la restauration ou les transports,
+        {taux("tva", "taux_reduit")} pour l'alimentation ou les livres, {taux("tva", "taux_particulier")} pour les médicaments remboursables ou la presse.</p>
+    </section>
+    <section>
+      <h4>Impôt sur les sociétés <span>{md(cat("societes"))} en {ys}</span></h4>
+      <p><strong>Qui paie :</strong> les sociétés (SA, SAS, SARL…), sur les bénéfices qu'elles réalisent en France.
+        Les entrepreneurs individuels paient en général l'impôt sur le revenu à la place.</p>
+      <p><strong>Comment c'est calculé :</strong> {taux("is", "taux_normal")} du bénéfice annuel. Les petites entreprises
+        (chiffre d'affaires inférieur à {fmt.int(param("is", "plafond_ca_pme") / 1e6)} millions d'euros, capital détenu à {taux("is", "part_capital_personnes_physiques")} au moins par des personnes physiques) paient
+        {taux("is", "taux_reduit_pme")} sur la part de leur bénéfice inférieure à {euros(param("is", "plafond_benefice_taux_reduit"))}.</p>
+    </section>
+  </div>
+  <p class="guide-sources">
+    Taux en vigueur en 2026, d'après <a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F2971">Service public</a>
+    et <a href="https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien">economie.gouv.fr</a>
+    (sources détaillées dans le <a href={`${siteBase}/data/impots/guide-taux.csv`} download>fichier des taux</a>).
+    Le barème de l'impôt sur le revenu est celui appliqué aux revenus de {anneeBareme}. Les montants en milliards viennent des comptes nationaux.
+  </p>
+  <style>
+    .guide { display: grid; gap: 1rem; margin: 1.25rem 0; }
+    .guide section { border-left: 3px solid var(--accent); padding: 0.1rem 0 0.1rem 1rem; }
+    .guide h4 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+    .guide h4 span { font-weight: 400; font-size: 0.9rem; color: var(--ink-2); margin-left: 0.4rem; }
+    .guide p { margin: 0.3rem 0; }
+    .guide-sources { font-size: 0.85rem; color: var(--ink-2); }
+  </style>
+
+  <h2 id="evolution"><span class="num">3</span>Comment la structure a évolué</h2>
+  <p>
+    Depuis {yp0}, les impôts sur le revenu des ménages ont gagné {pts(revenusMenages.d)} de PIB
+    ({p1(revenusMenages.from)} → {p1(revenusMenages.to)}), tandis que les cotisations des salariés et des indépendants
+    {salaries.d < 0 ? "ont reculé" : "ont progressé"} de {pts(salaries.d)} ({p1(salaries.from)} → {p1(salaries.to)}).
+    Une bonne partie de ce mouvement est une bascule : en 1998, une partie des cotisations salariales a été remplacée par
+    de la CSG, qui porte aussi sur les revenus du patrimoine et les pensions. Cette année-là, les cotisations des salariés
+    ont baissé de {md(bascule.cot)} et les impôts sur le revenu des ménages ont augmenté de {md(bascule.rev)}.
+    La même opération a été répétée en 2018.
+  </p>
+  <p>
+    Les cotisations des employeurs sont passées de {p1(employeurs.from)} à {p1(employeurs.to)} du PIB.
+    Les autres impôts courants, surtout la taxe d'habitation et l'impôt sur la fortune, sont tombés de
+    {md(autresMax.value)} en {autresMax.year} à {md(cat("autres-revenus-patrimoine"))} en {ys}, après la suppression
+    de la taxe d'habitation sur les résidences principales et le remplacement de l'ISF par l'IFI.
+  </p>
+  <Chart id="impots-structure-evolution" />
+
+  <h2 id="administrations"><span class="num">4</span>Qui reçoit les prélèvements</h2>
+  <p>
+    Les administrations de sécurité sociale reçoivent {fmt.int(secu1)} % des prélèvements obligatoires en {ya1}
+    ({md(secuMd)}), contre {fmt.int(secu0)} % en {ya0}. La part de l'État et des organismes centraux est passée de
+    {fmt.int(etat0)} % à {fmt.int(etat1)} %, et celle des collectivités locales de {fmt.int(loc0)} % à {fmt.int(loc1)} %.
+    Une partie de ces mouvements vient de transferts d'impôts d'une administration à l'autre, par exemple une fraction
+    de la TVA affectée à la sécurité sociale ou aux collectivités.
+  </p>
+  <Chart id="impots-administrations" />
+
+  <h2 id="donnees"><span class="num">5</span>À propos des données</h2>
+  <p>
+    <strong>Périmètre.</strong> Les prélèvements obligatoires regroupent les impôts et les cotisations sociales
+    obligatoires reçus par les administrations publiques (État, sécurité sociale, collectivités locales) et par les
+    institutions de l'Union européenne. Les montants dont le recouvrement est jugé improbable sont déduits. Les
+    cotisations « imputées » (par exemple les retraites des fonctionnaires financées directement par l'État) et les
+    cotisations volontaires ne sont pas comptées.
+  </p>
+  <p>
+    <strong>Définition.</strong> L'Insee publie son propre « taux de prélèvements obligatoires », calculé sur un
+    périmètre légèrement différent (traitement de certains crédits d'impôt et de certaines cotisations). Les niveaux
+    peuvent donc légèrement différer de ceux présentés ici. Nous
+    utilisons la définition d'Eurostat pour pouvoir comparer la France aux autres pays européens.
+  </p>
+  <p>
+    <strong>Catégories.</strong> Les catégories suivent le système européen de comptes (SEC 2010). Les taxes foncières
+    sont des impôts sur la production, y compris quand elles sont payées par des ménages propriétaires. La CSG et la
+    CRDS sont des impôts sur le revenu.
+  </p>
+  <p>
+    <strong>Sources.</strong> Les données sont produites par l'Insee dans les comptes nationaux et transmises à
+    Eurostat, d'où elles sont téléchargées (jeu
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table">gov_10a_taxag</a>,
+    mis à jour en avril et en octobre). Les montants en euros constants et les parts du PIB par catégorie utilisent le PIB
+    et son indice de prix (<a href="https://ec.europa.eu/eurostat/databrowser/view/nama_10_gdp/default/table">nama_10_gdp</a>),
+    et les montants par habitant les estimations de population de l'Insee. Les dernières années peuvent être révisées.
+  </p>
+  <p>
+    <strong>À venir.</strong> Le taux de prélèvements obligatoires de l'Insee en série longue, l'impôt sur le revenu par
+    décile, et le lien avec les <a href={`${siteBase}/depenses-publiques/`}>dépenses publiques</a> et le déficit.
+  </p>
+</Base>

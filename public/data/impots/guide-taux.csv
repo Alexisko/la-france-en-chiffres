@@ -1,0 +1,17 @@
+impot,parametre,valeur,unite,verifie_le,source
+tva,taux_normal,20,pct,2025-12-11,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien
+tva,taux_intermediaire,10,pct,2025-12-11,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien
+tva,taux_reduit,5.5,pct,2025-12-11,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien
+tva,taux_particulier,2.1,pct,2025-12-11,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/tva-quels-sont-les-taux-de-votre-quotidien
+csg,activite,9.2,pct,2026-12-01,https://www.service-public.gouv.fr/particuliers/vosdroits/F2971
+csg,pensions_taux_normal,8.3,pct,2026-12-01,https://www.service-public.gouv.fr/particuliers/vosdroits/F2971
+csg,patrimoine,10.6,pct,2026-06-30,https://www.service-public.gouv.fr/particuliers/vosdroits/F2329
+crds,tous_revenus,0.5,pct,2026-12-01,https://www.service-public.gouv.fr/particuliers/vosdroits/F2971
+ir,seuil_tranche_11,11600,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
+ir,seuil_tranche_45,181917,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
+ir,taux_tranches,0;11;30;41;45,pct,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
+is,taux_normal,25,pct,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche
+is,taux_reduit_pme,15,pct,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche
+is,plafond_benefice_taux_reduit,42500,eur,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche
+is,plafond_ca_pme,10000000,eur,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche
+is,part_capital_personnes_physiques,75,pct,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche

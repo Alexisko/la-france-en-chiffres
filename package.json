@@ -8,7 +8,8 @@
     "preview": "astro preview",
     "data:depenses-publiques": "node scripts/fetch-eurostat-cofog.mjs",
     "data:population": "node scripts/fetch-insee-population.mjs",
-    "data": "npm run data:population && npm run data:depenses-publiques"
+    "data:impots": "node scripts/fetch-eurostat-impots.mjs",
+    "data": "npm run data:population && npm run data:depenses-publiques && npm run data:impots"
   },
   "license": "MIT",
   "dependencies": {

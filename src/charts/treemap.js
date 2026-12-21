@@ -11,9 +11,13 @@ const el = (tag, cls, text) => {
 
 /**
  * @param {object} tree   { name, children: [{ name, color, children: [{ name, value }] }] }
- * @param {object} opts   { width, format: (v) => string, total }
+ * @param {object} opts   { width, format: (v) => string, total, labels }
+ * labels (facultatif) : { value, share } pour l'infobulle ; par défaut, libellés des dépenses.
  */
-export function drawTreemap(tree, { width, format, total }) {
+const LABELS = { value: "Dépense", share: "Part de toutes les dépenses", head: "Fonction" };
+
+export function drawTreemap(tree, { width, format, total, labels = {} }) {
+  const lab = { ...LABELS, ...labels };
   const height = width < 600 ? 640 : Math.round(Math.max(440, Math.min(720, width * 0.68)));
   const root = hierarchy(tree)
     .sum((d) => (d.children ? 0 : Math.max(0, d.value)))
@@ -58,8 +62,8 @@ export function drawTreemap(tree, { width, format, total }) {
       leaf.addEventListener("pointermove", (ev) => {
         tip.replaceChildren(
           el("div", "tm-tip-title", l.data.name),
-          row("Dépense", format(l.value)),
-          row("Part de toutes les dépenses", `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format((100 * l.value) / total)} %`),
+          row(lab.value, format(l.value)),
+          row(lab.share, `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format((100 * l.value) / total)} %`),
           row(`${g.data.name}, total`, format(g.value), g.data.color),
         );
         tip.hidden = false;
@@ -90,10 +94,11 @@ function row(label, value, swatch) {
   return r;
 }
 
-export function drawTable(tree, { format, total, unitLabel }) {
+export function drawTable(tree, { format, total, unitLabel, labels = {} }) {
+  const lab = { ...LABELS, ...labels };
   const t = el("table", "tm-table");
   const head = el("tr");
-  head.append(el("th", null, "Fonction"), el("th", "num", unitLabel), el("th", "num", "Part du total"));
+  head.append(el("th", null, lab.head), el("th", "num", unitLabel), el("th", "num", "Part du total"));
   const thead = el("thead");
   thead.append(head);
   t.append(thead);
