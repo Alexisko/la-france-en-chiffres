@@ -63,6 +63,18 @@ body.embedded .chart { margin: 0; border-top: 0; }
 .seg button { font: inherit; font-size: 0.9rem; border: 0; background: transparent; color: var(--ink-2); padding: 0.3rem 0.85rem; border-radius: 6px; cursor: pointer; }
 .chart-select { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--ink-2); }
 .chart-select select { font: inherit; font-size: 0.9rem; color: var(--ink); max-width: min(30rem, 100%); padding: 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.chart-search { flex: 1 1 22rem; max-width: 34rem; }
+.combo { position: relative; flex: 1; }
+.combo input { box-sizing: border-box; width: 100%; font: inherit; font-size: 0.9rem; color: var(--ink); padding: 0.35rem 2rem 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat right 0.6rem center; }
+.combo input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.combo-list { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); max-height: 20rem; overflow-y: auto; margin: 0; padding: 0.3rem 0; list-style: none;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.15); color: var(--ink); }
+.combo-group { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); padding: 0.5rem 0.75rem 0.2rem; }
+.combo-option { padding: 0.3rem 0.75rem 0.3rem 1.25rem; cursor: pointer; }
+.combo-option.is-current { font-weight: 600; }
+.combo-option[aria-selected="true"] { background: var(--bg-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.combo-empty { padding: 0.4rem 0.75rem; color: var(--ink-2); }
 .explorer-resume { margin: 0 0 0.75rem; font-size: 0.95rem; }
 .seg button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font-weight: 600; }
 

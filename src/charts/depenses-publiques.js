@@ -115,6 +115,15 @@ export function totalConstant(totales, pib) {
   return { base, rows };
 }
 
+// Mots-clés de recherche de l'explorateur, pour les mots courants absents des libellés
+const MOTS_CLES = {
+  GF0107: "dette", GF0201: "armée militaires", GF0301: "policiers gendarmes", GF0303: "tribunaux magistrats",
+  GF0405: "routes trains SNCF transports en commun", GF0703: "hôpital", GF0702: "médecins généralistes",
+  GF0901: "école écoles", GF0902: "secondaire", GF0904: "université universités", GF1001: "arrêts maladie handicap",
+  GF1002: "retraite pensions", GF1004: "allocations familiales crèches", GF1005: "emploi indemnisation",
+  GF1006: "APL", GF1007: "pauvreté",
+};
+
 // Options du sélecteur de l'explorateur : une liste par grande fonction (la fonction entière,
 // puis ses sous-fonctions qui ont des dépenses)
 function optionsFonctions(groupes) {
@@ -125,7 +134,7 @@ function optionsFonctions(groupes) {
       [code, `${label.replace(/ \(.*\)/, "")} : toute la fonction`],
       ...Object.keys(SOUS_FONCTIONS)
         .filter((g) => g.startsWith(code) && avecDepense.has(g))
-        .map((g) => [g, SOUS_FONCTIONS[g]]),
+        .map((g) => [g, SOUS_FONCTIONS[g], MOTS_CLES[g]]),
     ],
   }));
 }
@@ -302,7 +311,7 @@ export const charts = [
     source: SOURCE_FN_PIB,
     notes: "Euros constants : corrigés par l'indice des prix du PIB. L'axe part de zéro dans les trois vues. Le contenu d'une sous-fonction peut changer quand les règles de classement évoluent. Les dernières années sont provisoires.",
     controls: [
-      { key: "fonction", type: "select", label: "Fonction", options: ([, groupes]) => optionsFonctions(groupes) },
+      { key: "fonction", type: "search", label: "Fonction", placeholder: "Rechercher : retraites, hôpitaux, police…", options: ([, groupes]) => optionsFonctions(groupes) },
       { key: "unite", options: [["constant", "Md€ constants"], ["pib", "% du PIB"], ["part", "% de la dépense"]] },
     ],
     render: ([cofog, groupes, pib], { width, state }) => {

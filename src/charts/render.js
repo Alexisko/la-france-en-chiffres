@@ -2,6 +2,8 @@
 // `controls` : boutons ({ key, options: [[valeur, libellé], …] }) ou liste déroulante
 // ({ key, type: "select", label, options }) dont les options peuvent être groupées
 // ({ label, options: [[valeur, libellé], …] }) ou calculées depuis les données (options: (rows) => …).
+// `type: "search"` : même format d'options, mais une liste filtrée au fil de la saisie (combobox) ;
+// un troisième élément facultatif [valeur, libellé, mots-clés] élargit la recherche.
 // Un graphique définit soit plot(rows, state) → options Observable Plot (ou liste d'options
 // pour des petits multiples), soit render(rows, { width, state }) → élément DOM.
 // `data` peut être une URL ou une liste d'URL (rows est alors une liste de tableaux).
@@ -86,13 +88,133 @@ function select(c, state, redraw) {
   return label;
 }
 
+// Recherche sans accents ni majuscules : « sante » trouve « Santé »
+const norm = (s) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+let comboCount = 0;
+
+// Liste déroulante avec recherche (motif combobox de l'ARIA APG) : chaque mot saisi doit
+// apparaître dans le libellé, le groupe ou les mots-clés de l'option.
+function search(c, state, redraw) {
+  const uid = `combo-${++comboCount}`;
+  const items = c.options.flatMap((o) => (Array.isArray(o) ? [{ o, group: "" }] : o.options.map((x) => ({ o: x, group: o.label }))))
+    .map(({ o: [value, text, keywords = ""], group }, i) => ({ value, text, group, id: `${uid}-${i}`, hay: norm(`${text} ${group} ${keywords}`) }));
+  const labelOf = (v) => items.find((it) => it.value === v)?.text ?? "";
+
+  const wrap = document.createElement("div");
+  wrap.className = "chart-select chart-search";
+  const lab = document.createElement("label");
+  lab.htmlFor = `${uid}-input`;
+  lab.textContent = c.label ?? "";
+  const box = document.createElement("div");
+  box.className = "combo";
+  const input = document.createElement("input");
+  Object.assign(input, { id: `${uid}-input`, type: "text", autocomplete: "off", spellcheck: false, placeholder: c.placeholder ?? "Rechercher…" });
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-controls", `${uid}-list`);
+  const list = document.createElement("ul");
+  list.id = `${uid}-list`;
+  list.className = "combo-list";
+  list.setAttribute("role", "listbox");
+  if (c.label) list.setAttribute("aria-label", c.label);
+  list.hidden = true;
+  box.append(input, list);
+  wrap.append(lab, box);
+
+  let shown = [];
+  let active = -1;
+  input.value = labelOf(state[c.key]);
+
+  const setActive = (i) => {
+    active = i;
+    for (const li of list.querySelectorAll("[role=option]")) li.setAttribute("aria-selected", String(li.id === shown[i]?.id));
+    if (i >= 0) {
+      input.setAttribute("aria-activedescendant", shown[i].id);
+      document.getElementById(shown[i].id)?.scrollIntoView({ block: "nearest" });
+    } else input.removeAttribute("aria-activedescendant");
+  };
+
+  const open = (query) => {
+    const words = norm(query).split(/\s+/).filter(Boolean);
+    shown = items.filter((it) => words.every((w) => it.hay.includes(w)));
+    const nodes = [];
+    let group = null;
+    for (const it of shown) {
+      if (it.group && it.group !== group) {
+        group = it.group;
+        const g = document.createElement("li");
+        g.className = "combo-group";
+        g.setAttribute("role", "presentation");
+        g.textContent = group;
+        nodes.push(g);
+      }
+      const li = document.createElement("li");
+      li.id = it.id;
+      li.className = "combo-option";
+      li.setAttribute("role", "option");
+      if (it.value === state[c.key]) li.classList.add("is-current");
+      li.textContent = it.text;
+      li.addEventListener("mousedown", (e) => e.preventDefault()); // garder le focus dans le champ
+      li.addEventListener("click", () => pick(it));
+      nodes.push(li);
+    }
+    if (!shown.length) {
+      const li = document.createElement("li");
+      li.className = "combo-empty";
+      li.setAttribute("role", "presentation");
+      li.textContent = "Aucun résultat";
+      nodes.push(li);
+    }
+    list.replaceChildren(...nodes);
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    const cur = shown.findIndex((it) => it.value === state[c.key]);
+    setActive(words.length ? (shown.length ? 0 : -1) : cur);
+  };
+
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+
+  const pick = (it) => {
+    input.value = it.text;
+    close();
+    if (state[c.key] === it.value) return;
+    state[c.key] = it.value;
+    redraw();
+  };
+
+  input.addEventListener("focus", () => { input.select(); open(""); });
+  input.addEventListener("click", () => { if (list.hidden) open(""); });
+  input.addEventListener("input", () => open(input.value));
+  input.addEventListener("blur", () => { close(); input.value = labelOf(state[c.key]); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) return open("");
+      if (!shown.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive(active < 0 ? (step > 0 ? 0 : shown.length - 1) : (active + step + shown.length) % shown.length);
+    } else if (e.key === "Enter") {
+      if (!list.hidden && active >= 0) { e.preventDefault(); pick(shown[active]); }
+    } else if (e.key === "Escape") {
+      if (!list.hidden) { e.preventDefault(); close(); input.value = labelOf(state[c.key]); input.select(); }
+    }
+  });
+  return wrap;
+}
+
 function controls(el, ctrls, state, redraw) {
   if (!ctrls.length) return;
   const bar = document.createElement("div");
   bar.className = "chart-controls";
   for (const c of ctrls) {
-    if (c.type === "select") {
-      bar.append(select(c, state, redraw));
+    if (c.type === "select" || c.type === "search") {
+      bar.append((c.type === "search" ? search : select)(c, state, redraw));
       continue;
     }
     const group = document.createElement("div");
