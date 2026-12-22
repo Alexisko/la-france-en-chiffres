@@ -14,6 +14,8 @@ const IR_DECILES = "/data/impots/ir-deciles.csv";
 const IR_CSG = "/data/impots/ir-csg.csv";
 const DECILES = "/data/impots/deciles-menages.csv";
 const GUIDE = "/data/impots/guide-taux.csv";
+const VINGTIEMES = "/data/impots/vingtiemes-menages.csv";
+const IPP = "/data/impots/ipp-hauts-revenus.csv";
 const POPULATION = "/data/population/population-france.csv";
 const URL_TAXAG = "https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table";
 const SOURCE = {
@@ -510,6 +512,47 @@ export const charts = [
           Plot.tip(d, Plot.pointer({ x: "year", y: "v", stroke: "serie", title: (r) => `${r.serie}, ${r.year}\n${fmt.pct(r.v)} du PIB · ${fmt.md(r.md)}` })),
         ],
       };
+    },
+  },
+  {
+    id: "impots-haut-distribution",
+    title: "Tout en haut de l'échelle des revenus",
+    subtitle: "Taux d'imposition moyen des plus aisés, selon trois sources qui ne mesurent ni les mêmes impôts, ni le même revenu, ni la même année.",
+    data: [VINGTIEMES, IR_DECILES, IPP],
+    source: {
+      name: "Insee, comptes nationaux distribués (Insee Analyses n° 118, tableau complémentaire) ; DGFiP, impôt sur le revenu par dixième de RFR par part ; IPP, Note n° 92",
+      url: "https://www.insee.fr/fr/statistiques/8974371",
+    },
+    notes: "Insee : tous les prélèvements (y compris TVA, impôt sur les sociétés et cotisations), en % du revenu primaire élargi plus les prestations en argent ; personnes classées par niveau de vie, par vingtième. DGFiP : impôt sur le revenu seul, en % du revenu fiscal de référence ; foyers classés par revenu par part. IPP (étude de recherche, données de 2016) : impôts directs (impôt sur le revenu, CSG, ISF, cotisations non contributives, impôt sur les sociétés des entreprises contrôlées), en % d'un « revenu économique » qui inclut les bénéfices non distribués de ces entreprises ; ni la TVA ni les impôts de production.",
+    plot: ([vingt, irdec, ipp]) => {
+      const v = (poste, g) => vingt.find((r) => r.poste === poste && r.vingtieme === g).milliards_eur;
+      const insee = [17, 18, 19, 20].map((k) => ({
+        g: `${(k - 1) * 5}–${k * 5} %`,
+        t: (100 * v("prelevements", `V${k}`)) / (v("revenu_primaire_elargi", `V${k}`) + v("prestations_monetaires", `V${k}`)),
+        top: k === 20,
+      }));
+      const nomsDgfip = { 10: "10 %", top1: "1 %", top01: "0,1 %" };
+      const dgfip = ["10", "top1", "top01"].map((k) => ({ g: nomsDgfip[k], t: 100 * irdec.find((r) => String(r.rang) === k).taux_moyen_apres_rici, top: k === "top01" }));
+      const ippRows = ipp.map((r) => ({ g: `${String(r.part_foyers_pct).replace(".", ",")} %`, t: r.taux_global_pct, top: r.groupe === "top00002" }));
+      const annee = (rows, k) => rows[0][k];
+      const panneau = (caption, d) => ({
+        caption,
+        height: 300,
+        marginLeft: 40,
+        marginBottom: 30,
+        x: { label: null, domain: d.map((r) => r.g), padding: 0.3 },
+        y: { grid: true, label: null, domain: [0, 60], tickFormat: (x) => `${x} %` },
+        marks: [
+          Plot.barY(d, { x: "g", y: "t", fill: (r) => (r.top ? ACCENT : MUTED) }),
+          Plot.text(d, { x: "g", y: "t", text: (r) => fmt.pct(r.t), dy: -8, fontWeight: 600 }),
+          Plot.ruleY([0]),
+        ],
+      });
+      return [
+        panneau(`Insee · tous les prélèvements, ${annee(vingt, "year")} · rang dans l'échelle des niveaux de vie`, insee),
+        panneau(`DGFiP · impôt sur le revenu seul, revenus ${annee(irdec, "year")} · les plus aisés`, dgfip),
+        panneau(`IPP · impôts directs et impôt sur les sociétés, ${annee(ipp, "annee_revenus")} · les plus aisés`, ippRows),
+      ];
     },
   },
   {

@@ -9,12 +9,14 @@
 //                        CSG et CRDS, en milliards d'euros, depuis 1995
 //   deciles-menages.csv  Insee, comptes nationaux distribués : revenu primaire élargi et prélèvements
 //                        par dixième de niveau de vie, en euros par unité de consommation
+//   vingtiemes-menages.csv  même source, tableau complémentaire par vingtième : revenu primaire élargi,
+//                        prélèvements et prestations monétaires, en milliards d'euros
 //
 // Les adresses Insee contiennent le numéro de la publication : à mettre à jour à chaque nouvelle édition.
 
 import { writeFile, mkdir } from "node:fs/promises";
 import { readXlsx } from "./lib/xlsx.mjs";
-import { irDeciles, irCsg, decilesMenages } from "./lib/impots-repartition.mjs";
+import { irDeciles, irCsg, decilesMenages, vingtiemesMenages } from "./lib/impots-repartition.mjs";
 
 const DIR = "public/data/impots";
 const SOURCES = {
@@ -30,10 +32,12 @@ async function sheets(url) {
 }
 
 await mkdir(DIR, { recursive: true });
+const cnd = await sheets(SOURCES.inseeCnd.url);
 const outputs = [
   ["ir-deciles.csv", irDeciles(await sheets(SOURCES.dgfip))],
   ["ir-csg.csv", irCsg(await sheets(SOURCES.insee3217))],
-  ["deciles-menages.csv", decilesMenages(await sheets(SOURCES.inseeCnd.url), SOURCES.inseeCnd.year)],
+  ["deciles-menages.csv", decilesMenages(cnd, SOURCES.inseeCnd.year)],
+  ["vingtiemes-menages.csv", vingtiemesMenages(cnd, SOURCES.inseeCnd.year)],
 ];
 for (const [file, text] of outputs) {
   await writeFile(`${DIR}/${file}`, text);

@@ -123,6 +123,15 @@ const indD1 = tauxDec("D1", ["production_consommation"]), indD10 = tauxDec("D10"
 const dirD1 = tauxDec("D1", ["revenus_patrimoine"]), dirD10 = tauxDec("D10", ["revenus_patrimoine"]);
 const ratioEuros = (POSTES.reduce((a, p) => a + dv(p, "D10"), 0)) / (POSTES.reduce((a, p) => a + dv(p, "D1"), 0));
 
+// Haut de la distribution : Insee (vingtièmes), DGFiP (centième, millième), IPP (étude 2016)
+const vingt = readCsv("/data/impots/vingtiemes-menages.csv");
+const vv = (poste, g) => vingt.find((r) => r.poste === poste && r.vingtieme === g).milliards_eur;
+const tauxV = (k) => (100 * vv("prelevements", `V${k}`)) / (vv("revenu_primaire_elargi", `V${k}`) + vv("prestations_monetaires", `V${k}`));
+const irRows = readCsv("/data/impots/ir-deciles.csv");
+const tauxIrRang = (k) => 100 * irRows.find((r) => String(r.rang) === k).taux_moyen_apres_rici;
+const ipp = readCsv("/data/impots/ipp-hauts-revenus.csv");
+const ippTop01 = ipp.find((r) => r.groupe === "top01"), ippTop = ipp.find((r) => r.groupe === "top00002");
+
 const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const toc = [
@@ -140,6 +149,7 @@ const toc = [
     { id: "ir-repartition", label: "4.1 Revenus et impôt par groupe" },
     { id: "ir-taux", label: "4.2 Taux marginal et taux moyen" },
     { id: "ir-evolution", label: "4.3 Évolution depuis 1995" },
+    { id: "haut-distribution", label: "4.4 Tout en haut de l'échelle" },
   ] },
   { id: "menages", label: "5. Ce que paient les ménages selon leur niveau de vie" },
   { id: "administrations", label: "6. Qui reçoit les prélèvements" },
@@ -323,6 +333,25 @@ const toc = [
   </p>
   <Chart id="impots-ir-evolution" />
 
+  <h3 id="haut-distribution"><span class="num">4.4</span>Tout en haut de l'échelle</h3>
+  <p>
+    Aucune source publique ne suit tous les impôts jusqu'aux plus hauts revenus ; il faut en combiner trois, qui ne
+    mesurent pas la même chose. Selon l'Insee, qui compte tous les prélèvements, le taux est de {pctInt(tauxV(17))}
+    pour les personnes situées entre 80 % et 85 % de l'échelle des niveaux de vie, {pctInt(tauxV(19))} entre 90 % et 95 %,
+    et {pctInt(tauxV(20))} pour les 5 % les plus aisés, le niveau le plus fin qu'elle publie. Pour l'impôt sur le revenu seul, la DGFiP descend jusqu'au millième :
+    le taux moyen passe de {fmt.pct(tauxIrRang("10"))} pour les 10 % les plus aisés à {fmt.pct(tauxIrRang("top1"))} pour les 1 %,
+    puis {fmt.pct(tauxIrRang("top01"))} pour les 0,1 %. {tauxIrRang("top01") < tauxIrRang("top1") ? "Il cesse donc d'augmenter tout en haut" : "La hausse ralentit tout en haut"}, notamment parce que les revenus du
+    capital, plus importants à ce niveau, sont souvent taxés à taux forfaitaire.
+  </p>
+  <p>
+    Au-delà, seule une étude de l'Institut des politiques publiques (IPP), sur les revenus de {ippTop01.annee_revenus}, mesure l'ensemble
+    des impôts directs, y compris l'impôt sur les sociétés payé par les entreprises que ces foyers contrôlent. Le taux global
+    atteint {ippTop01.taux_global_pct} % pour les 0,1 % les plus aisés, puis redescend à {ippTop.taux_global_pct} % pour les 0,0002 %
+    les plus aisés ({fmt.int(ippTop.nb_foyers)} foyers). Leurs revenus restent pour l'essentiel dans leurs sociétés, où ils sont soumis à l'impôt
+    sur les sociétés, moins élevé que l'imposition des revenus personnels.
+  </p>
+  <Chart id="impots-haut-distribution" />
+
   <h2 id="menages"><span class="num">5</span>Ce que paient les ménages selon leur niveau de vie</h2>
   <p>
     En comptant tous les prélèvements (impôts directs, impôts indirects comme la TVA, cotisations sociales) et en les
@@ -383,6 +412,11 @@ const toc = [
     sont calculées à partir des moyennes de chaque dixième. Les taux marginaux et moyens sont calculés à partir du seul barème.
     L'évolution depuis {iy0} vient des comptes nationaux de l'Insee
     (<a href="https://www.insee.fr/fr/statistiques/8988845">principaux impôts par catégorie</a>).
+    Le haut de la distribution (section 4.4) combine le tableau par vingtième des comptes nationaux distribués de l'Insee,
+    le dernier centième et le dernier millième de la DGFiP, et la
+    <a href="https://www.ipp.eu/publication/note-ipp-n92-quels-impots-les-milliardaires-paient-ils/">Note IPP n° 92</a>
+    (version actualisée, revenus de {ippTop01.annee_revenus}), une étude de recherche fondée sur les données fiscales de la DGFiP.
+    Les deux taux de l'IPP sont relevés dans la note (<a href={`${siteBase}/data/impots/ipp-hauts-revenus.csv`} download>fichier</a>).
   </p>
   <p>
     <strong>Ménages par niveau de vie.</strong> Les prélèvements par dixième viennent des comptes nationaux distribués de l'Insee

@@ -70,3 +70,26 @@ export function decilesMenages(sheets, year) {
   });
   return csv(["year", "poste", "dixieme", "valeur"], out);
 }
+
+// Insee, comptes nationaux distribués : tableau complémentaire par vingtième de niveau de vie (milliards d'euros).
+// Sert à regarder le haut de la distribution plus finement que par dixième.
+export function vingtiemesMenages(sheets, year) {
+  const rows = sheets["Tableau complémentaire"];
+  const hdr = rows.findIndex((r) => r && clean(r[2]) === "V1");
+  const cols = rows[hdr].slice(1).map(clean);
+  const line = (re) => {
+    const r = rows.find((r) => r && re.test(clean(r[0])));
+    if (!r) throw new Error(`Insee CND (vingtièmes) : ligne introuvable ${re}`);
+    return r;
+  };
+  const postes = [
+    ["revenu_primaire_elargi", /^Revenu primaire élargi/],
+    ["prelevements", /^Prélèvements \(I\)/],
+    ["prestations_monetaires", /^Prestations sociales monétaires \(ii\)/],
+  ];
+  const out = postes.flatMap(([k, re]) => {
+    const r = line(re);
+    return cols.map((v, j) => [year, k, v === "Ensemble" ? "ensemble" : v, num(Math.abs(+r[j + 1]))]);
+  });
+  return csv(["year", "poste", "vingtieme", "milliards_eur"], out);
+}
