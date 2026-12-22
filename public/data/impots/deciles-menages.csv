@@ -43,6 +43,17 @@ year,poste,dixieme,valeur
 2023,cotisations_sociales,D9,19700
 2023,cotisations_sociales,D10,34900
 2023,cotisations_sociales,ensemble,11500
+2023,prestations_monetaires,D1,8000
+2023,prestations_monetaires,D2,10600
+2023,prestations_monetaires,D3,11700
+2023,prestations_monetaires,D4,11500
+2023,prestations_monetaires,D5,12000
+2023,prestations_monetaires,D6,12600
+2023,prestations_monetaires,D7,12800
+2023,prestations_monetaires,D8,13400
+2023,prestations_monetaires,D9,14600
+2023,prestations_monetaires,D10,18500
+2023,prestations_monetaires,ensemble,12600
 2023,unites_consommation_millions,D1,4.6
 2023,unites_consommation_millions,D2,4.7
 2023,unites_consommation_millions,D3,4.7

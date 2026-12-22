@@ -515,17 +515,20 @@ export const charts = [
   {
     id: "impots-deciles",
     title: "Combien paient les ménages, selon leur niveau de vie",
-    subtitle: "Prélèvements payés par les ménages, par dixième de niveau de vie, en pourcentage de leur revenu primaire élargi.",
+    subtitle: "Prélèvements payés par les ménages, par dixième de niveau de vie, en pourcentage de leur revenu avant prélèvements (revenus d'activité et du patrimoine, plus pensions et allocations).",
     data: DECILES,
     source: {
       name: "Insee, comptes nationaux distribués (Insee Analyses n° 118)",
       url: "https://www.insee.fr/fr/statistiques/8974371",
     },
-    notes: "D1 : les 10 % de personnes au niveau de vie le plus faible ; D10 : les 10 % au niveau de vie le plus élevé. Revenu primaire élargi : revenus d'activité et du patrimoine avant impôts et prestations, y compris les bénéfices des entreprises non distribués. Les impôts indirects (TVA, taxes sur l'énergie, impôts sur la production) sont attribués aux ménages qui les supportent en fin de compte. Chez les plus modestes, ils sont payés sur une consommation financée en partie par les prestations sociales, d'où un total supérieur à 100 % du revenu primaire.",
+    notes: "D1 : les 10 % de personnes au niveau de vie le plus faible ; D10 : les 10 % au niveau de vie le plus élevé. Revenu avant prélèvements : revenus d'activité et du patrimoine (y compris les bénéfices des entreprises non distribués), plus les prestations sociales en argent (retraites, allocations chômage, familiales, logement, minima sociaux). Les services publics gratuits (santé, éducation) n'y sont pas comptés. Les impôts indirects (TVA, taxes sur l'énergie, impôts sur la production) sont attribués aux ménages qui les supportent en fin de compte.",
     controls: [{ key: "unite", options: [["pct", "% du revenu"], ["euros", "€ par unité de consommation"]] }],
     plot: (rows, state) => {
       const deciles = rows.filter((r) => r.dixieme !== "ensemble");
-      const revenu = new Map(deciles.filter((r) => r.poste === "revenu_primaire_elargi").map((r) => [r.dixieme, r.valeur]));
+      // Dénominateur : revenu primaire élargi + prestations sociales monétaires (retraites comprises)
+      const val = (poste) => new Map(deciles.filter((r) => r.poste === poste).map((r) => [r.dixieme, r.valeur]));
+      const prim = val("revenu_primaire_elargi"), prest = val("prestations_monetaires");
+      const revenu = new Map([...prim].map(([dx, v]) => [dx, v + prest.get(dx)]));
       const d = POSTES_DECILES.flatMap(([poste, nom]) =>
         deciles.filter((r) => r.poste === poste).map((r) => ({ dixieme: r.dixieme, nom, euros: r.valeur, pct: (100 * r.valeur) / revenu.get(r.dixieme) })),
       );
@@ -537,13 +540,13 @@ export const charts = [
         marginTop: 34,
         height: 420,
         x: { label: null, domain: [...revenu.keys()], padding: 0.25 },
-        y: { grid: true, label: k === "pct" ? "% du revenu primaire élargi" : "€ par unité de consommation", tickFormat: f },
+        y: { grid: true, label: k === "pct" ? "% du revenu avant prélèvements" : "€ par unité de consommation", tickFormat: f },
         color: { domain: POSTES_DECILES.map(([, n]) => n), range: ["#c98a1e", "#3f6fc9", "#2f8f80"], legend: true },
         marks: [
           Plot.barY(d, { x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n) }),
           Plot.text(totaux, { x: "dixieme", y: "t", text: (r) => f(r.t), dy: -8, fontWeight: 600 }),
           Plot.ruleY([0]),
-          Plot.tip(d, Plot.pointer(Plot.stackY({ x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n), title: (r) => `${r.dixieme} · ${r.nom}\n${fmt.int(r.euros)} € par unité de consommation\n${fmt.pct(r.pct)} du revenu primaire élargi` }))),
+          Plot.tip(d, Plot.pointer(Plot.stackY({ x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n), title: (r) => `${r.dixieme} · ${r.nom}\n${fmt.int(r.euros)} € par unité de consommation\n${fmt.pct(r.pct)} du revenu avant prélèvements` }))),
         ],
       };
     },

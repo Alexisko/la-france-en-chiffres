@@ -114,7 +114,10 @@ const decRows = readCsv("/data/impots/deciles-menages.csv");
 const yd = decRows[0].year;
 const dv = (poste, dx) => decRows.find((r) => r.poste === poste && r.dixieme === dx).valeur;
 const POSTES = ["production_consommation", "revenus_patrimoine", "cotisations_sociales"];
-const tauxDec = (dx, postes = POSTES) => (100 * postes.reduce((a, p) => a + dv(p, dx), 0)) / dv("revenu_primaire_elargi", dx);
+// Dénominateur : revenu primaire élargi + prestations sociales monétaires (revenu avant prélèvements)
+const revenuAvant = (dx) => dv("revenu_primaire_elargi", dx) + dv("prestations_monetaires", dx);
+const tauxDec = (dx, postes = POSTES) => (100 * postes.reduce((a, p) => a + dv(p, dx), 0)) / revenuAvant(dx);
+const tauxTous = ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10"].map((dx) => tauxDec(dx));
 const d1 = tauxDec("D1"), d5 = tauxDec("D5"), d10 = tauxDec("D10");
 const indD1 = tauxDec("D1", ["production_consommation"]), indD10 = tauxDec("D10", ["production_consommation"]);
 const dirD1 = tauxDec("D1", ["revenus_patrimoine"]), dirD10 = tauxDec("D10", ["revenus_patrimoine"]);
@@ -322,15 +325,17 @@ const toc = [
 
   <h2 id="menages"><span class="num">5</span>Ce que paient les ménages selon leur niveau de vie</h2>
   <p>
-    En tenant compte de tous les prélèvements (impôts directs, impôts indirects comme la TVA, cotisations sociales),
-    les ménages du milieu de la distribution (5<sup>e</sup> dixième) paient {pctInt(d5)} de leur revenu primaire en {yd}, et les 10 % les plus
-    aisés {pctInt(d10)}. En euros, un ménage du dernier dixième paie {fmt.int(ratioEuros)} fois plus qu'un ménage du premier.
+    En comptant tous les prélèvements (impôts directs, impôts indirects comme la TVA, cotisations sociales) et en les
+    rapportant au revenu avant prélèvements (revenus d'activité et du patrimoine, plus pensions et allocations), les 10 %
+    de personnes les plus modestes paient {pctInt(d1)} de leur revenu en {yd}, celles du milieu de la distribution
+    (5<sup>e</sup> dixième) {pctInt(d5)} et les 10 % les plus aisées {pctInt(d10)}. En euros, un ménage du dernier dixième
+    paie {fmt.int(ratioEuros)} fois plus qu'un ménage du premier.
   </p>
   <p>
-    Les impôts directs pèsent {pctInt(dirD1)} du revenu des 10 % les plus modestes et {pctInt(dirD10)} de celui des 10 % les plus aisés.
-    Les impôts indirects suivent le chemin inverse : {pctInt(indD1)} pour le premier dixième, {pctInt(indD10)} pour le dernier, car les
-    ménages modestes consomment une plus grande partie de leurs ressources. Pour les 10 % les plus modestes, le total ({pctInt(d1)})
-    dépasse leur revenu primaire, car une partie de leur consommation est financée par les prestations sociales.
+    Selon le dixième, le taux global va de {pctInt(Math.min(...tauxTous))} à {pctInt(Math.max(...tauxTous))}, mais sa composition change. Les impôts directs pèsent {pctInt(dirD1)} du revenu
+    des 10 % les plus modestes et {pctInt(dirD10)} de celui des 10 % les plus aisés. Les impôts indirects suivent le chemin
+    inverse, {pctInt(indD1)} pour le premier dixième et {pctInt(indD10)} pour le dernier, car les ménages modestes
+    consomment une plus grande partie de leurs ressources.
   </p>
   <Chart id="impots-deciles" />
 
@@ -382,7 +387,9 @@ const toc = [
   <p>
     <strong>Ménages par niveau de vie.</strong> Les prélèvements par dixième viennent des comptes nationaux distribués de l'Insee
     (<a href="https://www.insee.fr/fr/statistiques/8974371">Insee Analyses n° 118</a>, année {yd}), qui répartissent l'ensemble du
-    revenu national entre les ménages. Les dixièmes sont des dixièmes de personnes classées par niveau de vie (revenu disponible
+    revenu national entre les ménages. Les prélèvements y sont rapportés au revenu primaire élargi augmenté des prestations
+    sociales en argent : rapportés au seul revenu primaire, ils dépasseraient 100 % pour les plus modestes, dont la
+    consommation est en grande partie financée par les prestations. Les dixièmes sont des dixièmes de personnes classées par niveau de vie (revenu disponible
     par unité de consommation), et non de foyers fiscaux comme à la section 4.
   </p>
   <p>

@@ -61,6 +61,7 @@ export function decilesMenages(sheets, year) {
     ["production_consommation", /^Prélèvements sur la production et la consommation/],
     ["revenus_patrimoine", /^Impôts sur les revenus et le patrimoine/],
     ["cotisations_sociales", /^Cotisations sociales/],
+    ["prestations_monetaires", /^Prestations sociales monétaires \(ii\)/],
     ["unites_consommation_millions", /^Unités de consommation/],
   ];
   const out = postes.flatMap(([k, re]) => {
