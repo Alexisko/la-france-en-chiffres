@@ -7,6 +7,7 @@
 //                        dernier centième (top1) et dernier millième (top01), nombre de foyers (millions)
 //   ir-csg.csv           Insee, comptes nationaux, tableau 3.217 : impôt sur le revenu (avant crédits d'impôt),
 //                        CSG et CRDS, en milliards d'euros, depuis 1995
+//   detail-impots.csv    même tableau 3.217 : principaux impôts de chaque catégorie de la page (détail au survol)
 //   deciles-menages.csv  Insee, comptes nationaux distribués : revenu primaire élargi et prélèvements
 //                        par dixième de niveau de vie, en euros par unité de consommation
 //   vingtiemes-menages.csv  même source, tableau complémentaire par vingtième : revenu primaire élargi,
@@ -16,7 +17,7 @@
 
 import { writeFile, mkdir } from "node:fs/promises";
 import { readXlsx } from "./lib/xlsx.mjs";
-import { irDeciles, irCsg, decilesMenages, vingtiemesMenages } from "./lib/impots-repartition.mjs";
+import { irDeciles, irCsg, decilesMenages, vingtiemesMenages, detailImpots } from "./lib/impots-repartition.mjs";
 
 const DIR = "public/data/impots";
 const SOURCES = {
@@ -33,9 +34,11 @@ async function sheets(url) {
 
 await mkdir(DIR, { recursive: true });
 const cnd = await sheets(SOURCES.inseeCnd.url);
+const t3217 = await sheets(SOURCES.insee3217);
 const outputs = [
   ["ir-deciles.csv", irDeciles(await sheets(SOURCES.dgfip))],
-  ["ir-csg.csv", irCsg(await sheets(SOURCES.insee3217))],
+  ["ir-csg.csv", irCsg(t3217)],
+  ["detail-impots.csv", detailImpots(t3217)],
   ["deciles-menages.csv", decilesMenages(cnd, SOURCES.inseeCnd.year)],
   ["vingtiemes-menages.csv", vingtiemesMenages(cnd, SOURCES.inseeCnd.year)],
 ];

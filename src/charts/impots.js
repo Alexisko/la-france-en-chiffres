@@ -15,6 +15,7 @@ const IR_CSG = "/data/impots/ir-csg.csv";
 const DECILES = "/data/impots/deciles-menages.csv";
 const GUIDE = "/data/impots/guide-taux.csv";
 const VINGTIEMES = "/data/impots/vingtiemes-menages.csv";
+const DETAIL = "/data/impots/detail-impots.csv";
 const IPP = "/data/impots/ipp-hauts-revenus.csv";
 const POPULATION = "/data/population/population-france.csv";
 const URL_TAXAG = "https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table";
@@ -293,26 +294,30 @@ export const charts = [
     id: "impots-categories",
     title: "D'où viennent les prélèvements obligatoires ?",
     subtitle: "Prélèvements obligatoires par catégorie, regroupés par grande famille, dernière année disponible.",
-    data: [STRUCTURE, POPULATION, IR_CSG],
+    data: [STRUCTURE, POPULATION, DETAIL],
     source: {
-      name: "Eurostat, principaux agrégats fiscaux des administrations publiques (gov_10a_taxag), d'après l'Insee ; Insee, estimations de population (par habitant) et principaux impôts par catégorie (détail au survol)",
+      name: "Eurostat, principaux agrégats fiscaux des administrations publiques (gov_10a_taxag), d'après l'Insee ; Insee, estimations de population (par habitant) et principaux impôts par catégorie, tableau 3.217 (détail au survol)",
       url: URL_TAXAG,
     },
-    notes: "Catégories du système européen de comptes (SEC 2010). La CSG et la CRDS y sont des impôts sur le revenu, pas des cotisations sociales. Les montants non recouvrables, déduits du total, ne sont pas représentés. Par habitant : population moyenne de l'année.",
+    notes: "Catégories du système européen de comptes (SEC 2010). La CSG et la CRDS y sont des impôts sur le revenu, pas des cotisations sociales. Les montants non recouvrables, déduits du total, ne sont pas représentés. Par habitant : population moyenne de l'année. Au survol, le détail des principaux impôts vient de l'Insee ; l'impôt sur le revenu et l'impôt sur les sociétés y sont comptés avant crédits d'impôt, si bien que leur détail ne s'additionne pas exactement au total.",
     controls: [
       { key: "vue", options: [["barres", "Graphique"], ["tableau", "Tableau"]] },
       { key: "unite", options: [["md", "Md€"], ["hab", "€ par habitant"]] },
     ],
-    render: ([structure, pop, ircsg], { width, state }) => {
+    render: ([structure, pop, detailRows], { width, state }) => {
       const y = Math.max(...structure.map((r) => r.year));
-      // Détail au survol : principaux impôts d'une catégorie (Insee), le reste en « autres »
-      const DETAIL = { "revenu-menages": [["ir", "Impôt sur le revenu"], ["csg", "CSG"], ["crds", "CRDS"]] };
+      // Détail au survol : principaux impôts de la catégorie (Insee, tableau 3.217).
+      // « Autres » = total de la catégorie moins ces impôts, sauf pour l'impôt sur le revenu et l'impôt sur
+      // les sociétés, que l'Insee donne avant crédits d'impôt (la différence n'aurait pas de sens).
+      const SANS_RESTE = new Set(["revenu-menages", "societes"]);
       const detail = (r) => {
-        const parts = (DETAIL[r.categorie] ?? []).map(([k, nom]) => [nom, (ircsg.find((x) => x.impot === k && x.year === y)?.milliards_eur ?? NaN) * 1000]);
-        if (!parts.length || parts.some(([, v]) => !Number.isFinite(v))) return [];
-        const reste = r.value - parts.reduce((a, [, v]) => a + v, 0);
-        if (reste > 500) parts.push(["Autres", reste]);
-        return parts;
+        const parts = detailRows.filter((x) => x.categorie === r.categorie && x.year === y)
+          .map((x) => [x.impot, x.milliards_eur * 1000]).sort((a, b) => b[1] - a[1]);
+        if (!parts.length) return [];
+        const shown = parts.slice(0, 6);
+        if (SANS_RESTE.has(r.categorie)) return shown;
+        const reste = r.value - shown.reduce((a, [, v]) => a + v, 0);
+        return reste >= 300 ? [...shown, ["Autres", reste]] : shown;
       };
       const p0 = pop.find((r) => r.year === y)?.population_1er_janvier;
       const p1 = pop.find((r) => r.year === y + 1)?.population_1er_janvier ?? p0;
@@ -344,16 +349,19 @@ export const charts = [
       const wrap = el("div", "bars-by-group");
       for (const g of groupes) {
         const rows = d.filter((r) => r.groupe === g).sort((a, b) => b.value - a.value)
-          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie], detail: detail(r).map(([nom, v]) => `  ${nom} : ${format(conv(v))}`) }));
+          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie], detail: detail(r).map(([nom, v]) => `· ${nom} : ${format(conv(v))}`) }));
         const head = el("div", "bars-group-head");
         const sw = el("i", "tm-swatch");
         sw.style.background = COULEURS[g];
         head.append(sw, el("strong", null, GROUPES[g]), ` · ${format(conv(sum(g)))} · ${fmt.int((100 * sum(g)) / total)} % du total`);
+        const etroit = width < 600;
+        const mL = etroit ? Math.min(200, width * 0.57) : 230, mR = etroit ? 62 : 70;
+        const xCentre = ((width / 2 - mL) / (width - mL - mR)) * max;
         const svg = Plot.plot({
           width,
           height: 12 + rows.length * 28,
-          marginLeft: width < 600 ? Math.min(200, width * 0.57) : 230,
-          marginRight: width < 600 ? 62 : 70,
+          marginLeft: mL,
+          marginRight: mR,
           marginTop: 4,
           marginBottom: 4,
           style: { fontSize: width < 600 ? "11px" : "13px" },
@@ -362,7 +370,8 @@ export const charts = [
           marks: [
             Plot.barX(rows, { y: "nom", x: "v", fill: COULEURS[g] }),
             Plot.text(rows, { y: "nom", x: "v", text: (r) => format(r.v), dx: 4, textAnchor: "start" }),
-            Plot.tip(rows, Plot.pointerY({ y: "nom", x: "v", title: (r) => [`${r.complet}`, `${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements`, ...(r.detail.length ? ["dont :", ...r.detail] : [])].join("\n") })),
+            // Infobulle centrée sur le graphique : elle ne déborde ni de l'écran ni de la colonne
+            Plot.tip(rows, Plot.pointerY({ y: "nom", x: () => xCentre, anchor: "bottom", lineWidth: 22, title: (r) => [`${r.complet}`, `${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements`, ...(r.detail.length ? ["", "dont :", ...r.detail] : [])].join("\n") })),
           ],
         });
         wrap.append(head, svg);

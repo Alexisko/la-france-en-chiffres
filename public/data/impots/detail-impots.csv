@@ -1,0 +1,188 @@
+categorie,impot,year,milliards_eur
+autres-produits,"Droits d'importation (UE)",2020,2.066
+autres-produits,"Droits d'importation (UE)",2021,2.123
+autres-produits,"Droits d'importation (UE)",2022,3.013
+autres-produits,"Droits d'importation (UE)",2023,2.688
+autres-produits,"Droits d'importation (UE)",2024,2.6
+autres-produits,"Droits d'importation (UE)",2025,2.863
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2020,26.703
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2021,30.564
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2022,30.946
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2023,30.289
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2024,30.188
+autres-produits,"Taxe sur les produits énergétiques (TICPE)",2025,30.457
+autres-produits,"Accises sur l'électricité",2020,9.047
+autres-produits,"Accises sur l'électricité",2021,9.356
+autres-produits,"Accises sur l'électricité",2022,3.453
+autres-produits,"Accises sur l'électricité",2023,0.489
+autres-produits,"Accises sur l'électricité",2024,4.786
+autres-produits,"Accises sur l'électricité",2025,8.265
+autres-produits,"Accises sur le gaz",2020,2.126
+autres-produits,"Accises sur le gaz",2021,2.23
+autres-produits,"Accises sur le gaz",2022,1.98
+autres-produits,"Accises sur le gaz",2023,1.78
+autres-produits,"Accises sur le gaz",2024,3.179
+autres-produits,"Accises sur le gaz",2025,3.395
+autres-produits,"Tabac",2020,15.417
+autres-produits,"Tabac",2021,15.326
+autres-produits,"Tabac",2022,14.361
+autres-produits,"Tabac",2023,14.24
+autres-produits,"Tabac",2024,13.662
+autres-produits,"Tabac",2025,13.598
+autres-produits,"Alcools et boissons",2020,4.55
+autres-produits,"Alcools et boissons",2021,4.774
+autres-produits,"Alcools et boissons",2022,4.893
+autres-produits,"Alcools et boissons",2023,4.75
+autres-produits,"Alcools et boissons",2024,4.749
+autres-produits,"Alcools et boissons",2025,5.106
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2020,18.905
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2021,23.44
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2022,24.434
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2023,19.381
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2024,17.199
+autres-produits,"Droits d'enregistrement (dont ventes immobilières)",2025,20.207
+autres-produits,"Taxe sur les contrats d'assurance",2020,8.951
+autres-produits,"Taxe sur les contrats d'assurance",2021,9.429
+autres-produits,"Taxe sur les contrats d'assurance",2022,9.946
+autres-produits,"Taxe sur les contrats d'assurance",2023,10.65
+autres-produits,"Taxe sur les contrats d'assurance",2024,11.288
+autres-produits,"Taxe sur les contrats d'assurance",2025,12.195
+autres-produits,"Taxe sur les complémentaires santé",2020,5.405
+autres-produits,"Taxe sur les complémentaires santé",2021,5.445
+autres-produits,"Taxe sur les complémentaires santé",2022,5.454
+autres-produits,"Taxe sur les complémentaires santé",2023,5.678
+autres-produits,"Taxe sur les complémentaires santé",2024,6.17
+autres-produits,"Taxe sur les complémentaires santé",2025,6.558
+autres-produits,"Jeux et paris",2020,4.608
+autres-produits,"Jeux et paris",2021,5.573
+autres-produits,"Jeux et paris",2022,6.54
+autres-produits,"Jeux et paris",2023,6.671
+autres-produits,"Jeux et paris",2024,7.22
+autres-produits,"Jeux et paris",2025,7.351
+revenu-menages,"CSG",2020,123.172
+revenu-menages,"CSG",2021,128.951
+revenu-menages,"CSG",2022,141.064
+revenu-menages,"CSG",2023,147.45
+revenu-menages,"CSG",2024,153.148
+revenu-menages,"CSG",2025,156.583
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2020,82.266
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2021,85.844
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2022,95.987
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2023,96.925
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2024,96.018
+revenu-menages,"Impôt sur le revenu (avant crédits d'impôt)",2025,103.626
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2020,10.356
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2021,11.608
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2022,12.818
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2023,13.44
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2024,14.647
+revenu-menages,"Prélèvement de solidarité et autres contributions sociales",2025,14.406
+revenu-menages,"CRDS",2020,7.293
+revenu-menages,"CRDS",2021,7.685
+revenu-menages,"CRDS",2022,8.338
+revenu-menages,"CRDS",2023,8.727
+revenu-menages,"CRDS",2024,9.07
+revenu-menages,"CRDS",2025,9.27
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2020,3.207
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2021,4.695
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2022,3.498
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2023,4.544
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2024,3.884
+revenu-menages,"Prélèvements sur les revenus de capitaux mobiliers",2025,5.309
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2020,56.043
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2021,62.013
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2022,78.026
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2023,67.465
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2024,67.955
+societes,"Impôt sur les sociétés (avant crédits d'impôt)",2025,69.473
+societes,"Remises pharmaceutiques",2020,3.281
+societes,"Remises pharmaceutiques",2021,5.275
+societes,"Remises pharmaceutiques",2022,6.597
+societes,"Remises pharmaceutiques",2023,8.897
+societes,"Remises pharmaceutiques",2024,9.659
+societes,"Remises pharmaceutiques",2025,11.592
+societes,"Contribution exceptionnelle des grandes entreprises",2025,7.52
+societes,"Contribution sociale sur les bénéfices",2020,1.171
+societes,"Contribution sociale sur les bénéfices",2021,1.042
+societes,"Contribution sociale sur les bénéfices",2022,1.59
+societes,"Contribution sociale sur les bénéfices",2023,1.012
+societes,"Contribution sociale sur les bénéfices",2024,1.166
+societes,"Contribution sociale sur les bénéfices",2025,1.151
+autres-revenus-patrimoine,"Taxe d'habitation",2020,10.456
+autres-revenus-patrimoine,"Taxe d'habitation",2021,7.889
+autres-revenus-patrimoine,"Taxe d'habitation",2022,5.468
+autres-revenus-patrimoine,"Taxe d'habitation",2023,2.867
+autres-revenus-patrimoine,"Taxe d'habitation",2024,3.153
+autres-revenus-patrimoine,"Taxe d'habitation",2025,2.903
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2020,1.997
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2021,2.025
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2022,2.27
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2023,2.296
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2024,2.682
+autres-revenus-patrimoine,"Impôt sur la fortune immobilière",2025,2.714
+foncier,"Taxe foncière",2020,36.377
+foncier,"Taxe foncière",2021,35.437
+foncier,"Taxe foncière",2022,37.299
+foncier,"Taxe foncière",2023,41.126
+foncier,"Taxe foncière",2024,42.94
+foncier,"Taxe foncière",2025,44.179
+masse-salariale,"Taxe sur les salaires",2020,14.537
+masse-salariale,"Taxe sur les salaires",2021,15.206
+masse-salariale,"Taxe sur les salaires",2022,15.971
+masse-salariale,"Taxe sur les salaires",2023,16.711
+masse-salariale,"Taxe sur les salaires",2024,17.315
+masse-salariale,"Taxe sur les salaires",2025,17.606
+masse-salariale,"Versement mobilité",2020,9.042
+masse-salariale,"Versement mobilité",2021,9.642
+masse-salariale,"Versement mobilité",2022,10.567
+masse-salariale,"Versement mobilité",2023,11.388
+masse-salariale,"Versement mobilité",2024,12.244
+masse-salariale,"Versement mobilité",2025,12.751
+masse-salariale,"Formation professionnelle et apprentissage",2020,8.452
+masse-salariale,"Formation professionnelle et apprentissage",2021,9.109
+masse-salariale,"Formation professionnelle et apprentissage",2022,10.72
+masse-salariale,"Formation professionnelle et apprentissage",2023,11.202
+masse-salariale,"Formation professionnelle et apprentissage",2024,11.426
+masse-salariale,"Formation professionnelle et apprentissage",2025,11.562
+masse-salariale,"Forfait social",2020,5.428
+masse-salariale,"Forfait social",2021,5.137
+masse-salariale,"Forfait social",2022,6.193
+masse-salariale,"Forfait social",2023,6.36
+masse-salariale,"Forfait social",2024,6.3
+masse-salariale,"Forfait social",2025,6.552
+masse-salariale,"Aide au logement (FNAL)",2020,2.478
+masse-salariale,"Aide au logement (FNAL)",2021,2.648
+masse-salariale,"Aide au logement (FNAL)",2022,2.687
+masse-salariale,"Aide au logement (FNAL)",2023,2.816
+masse-salariale,"Aide au logement (FNAL)",2024,2.935
+masse-salariale,"Aide au logement (FNAL)",2025,2.964
+masse-salariale,"Solidarité pour l'autonomie",2020,1.993
+masse-salariale,"Solidarité pour l'autonomie",2021,2.115
+masse-salariale,"Solidarité pour l'autonomie",2022,2.262
+masse-salariale,"Solidarité pour l'autonomie",2023,2.369
+masse-salariale,"Solidarité pour l'autonomie",2024,2.468
+masse-salariale,"Solidarité pour l'autonomie",2025,2.522
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2020,4.109
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2021,3.664
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2022,4.274
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2023,4.81
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2024,5.228
+autres-production,"Contribution sociale de solidarité des sociétés (C3S)",2025,5.337
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2020,14.986
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2021,7.529
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2022,9.002
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2023,5.203
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2024,3.868
+autres-production,"Cotisation sur la valeur ajoutée (CVAE)",2025,3.749
+successions-donations,"Successions",2020,12.527
+successions-donations,"Successions",2021,14.719
+successions-donations,"Successions",2022,15.182
+successions-donations,"Successions",2023,16.564
+successions-donations,"Successions",2024,15.907
+successions-donations,"Successions",2025,16.07
+successions-donations,"Donations",2020,2.461
+successions-donations,"Donations",2021,3.865
+successions-donations,"Donations",2022,3.33
+successions-donations,"Donations",2023,4.251
+successions-donations,"Donations",2024,4.912
+successions-donations,"Donations",2025,4.982

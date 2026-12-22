@@ -95,3 +95,53 @@ export function vingtiemesMenages(sheets, year) {
   });
   return csv(["year", "poste", "vingtieme", "milliards_eur"], out);
 }
+
+// Insee, tableau 3.217 : détail des principaux impôts, rattachés aux catégories de la page (structure.csv).
+// Sert au détail affiché au survol du graphique « D'où viennent les prélèvements ». Milliards d'euros.
+// [categorie, libellé court, motif du libellé Insee]
+export const DETAIL_IMPOTS = [
+  ["autres-produits", "Droits d'importation (UE)", /^Droits d'importation au profit/],
+  ["autres-produits", "Taxe sur les produits énergétiques (TICPE)", /^Accises sur les produits énergétiques/],
+  ["autres-produits", "Accises sur l'électricité", /^Accises sur l'électricité/],
+  ["autres-produits", "Accises sur le gaz", /^Accises sur le gaz/],
+  ["autres-produits", "Tabac", /^Accises sur les tabacs/],
+  ["autres-produits", "Alcools et boissons", /^Accises sur les alcools/],
+  ["autres-produits", "Droits d'enregistrement (dont ventes immobilières)", /^Droits d'enregistrement/],
+  ["autres-produits", "Taxe sur les contrats d'assurance", /^Taxe sur les conventions d'assurances/],
+  ["autres-produits", "Taxe sur les complémentaires santé", /^Taxe de solidarité additionnelle/],
+  ["autres-produits", "Jeux et paris", /^Prélèvements sur les jeux/],
+  ["revenu-menages", "CSG", /^Contribution sociale généralisée/],
+  ["revenu-menages", "Impôt sur le revenu (avant crédits d'impôt)", /^Impôt sur le revenu des personnes physiques/],
+  ["revenu-menages", "Prélèvement de solidarité et autres contributions sociales", /^Prélèvement de solidarité/],
+  ["revenu-menages", "CRDS", /^Contribution au remboursement de la dette sociale/],
+  ["revenu-menages", "Prélèvements sur les revenus de capitaux mobiliers", /^Prélèvements sur les revenus de capitaux/],
+  ["societes", "Impôt sur les sociétés (avant crédits d'impôt)", /^Impôt sur les sociétés \(IS\), avant/],
+  ["societes", "Remises pharmaceutiques", /^Remises pharmaceutiques/],
+  ["societes", "Contribution exceptionnelle des grandes entreprises", /^Contribution exceptionnelle sur les bénéfices/],
+  ["societes", "Contribution sociale sur les bénéfices", /^Contribution sociale sur les bénéfices/],
+  ["autres-revenus-patrimoine", "Taxe d'habitation", /^Taxe d'habitation/],
+  ["autres-revenus-patrimoine", "Impôt sur la fortune immobilière", /^Impôt sur la fortune/],
+  ["foncier", "Taxe foncière", /^Taxe foncière$/],
+  ["masse-salariale", "Taxe sur les salaires", /^Taxe sur les salaires/],
+  ["masse-salariale", "Versement mobilité", /^Versement mobilité/],
+  ["masse-salariale", "Formation professionnelle et apprentissage", /^Contributions pour la formation/],
+  ["masse-salariale", "Forfait social", /^Forfait social/],
+  ["masse-salariale", "Aide au logement (FNAL)", /^Contribution au fonds national d'aide au logement/],
+  ["masse-salariale", "Solidarité pour l'autonomie", /^Contribution de solidarité pour l'autonomie/],
+  ["autres-production", "Contribution sociale de solidarité des sociétés (C3S)", /^Contribution sociale de solidarité des sociétés/],
+  ["autres-production", "Cotisation sur la valeur ajoutée (CVAE)", /^Cotisation sur la valeur ajoutée/],
+  ["successions-donations", "Successions", /^dont sur successions/],
+  ["successions-donations", "Donations", /^dont sur donations/],
+];
+
+export function detailImpots(sheets, depuis = 2020) {
+  const rows = Object.values(sheets)[0];
+  const yr = rows.findIndex((r) => r && r.some((x) => /^\d{4}$/.test(clean(x))));
+  const years = rows[yr].map((y, i) => [clean(y), i]).filter(([y]) => /^\d{4}$/.test(y) && +y >= depuis);
+  const out = DETAIL_IMPOTS.flatMap(([categorie, nom, re]) => {
+    const r = rows.find((r) => r && re.test(clean(r[1])));
+    if (!r) throw new Error(`Insee 3.217 : ligne introuvable ${re}`);
+    return years.filter(([, i]) => r[i] != null && r[i] !== "").map(([y, i]) => [categorie, `"${nom}"`, y, (+r[i]).toFixed(3).replace(/\.?0+$/, "")]);
+  });
+  return csv(["categorie", "impot", "year", "milliards_eur"], out);
+}
