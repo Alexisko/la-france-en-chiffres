@@ -438,8 +438,8 @@ export const charts = [
         x: { axis: null, domain: [Math.min(0, ...d.map((r) => r.v)) - 2, Math.max(...d.map((r) => r.v)) + 8] },
         color: { domain: ["Part des revenus", "Part de l'impôt"], range: [MUTED, ACCENT], legend: true },
         marks: [
-          Plot.ruleX([0]),
           Plot.barX(d, { fy: "groupe", y: "mesure", x: "v", fill: "mesure" }),
+          Plot.ruleX([0], { stroke: "var(--ink)" }),
           // Étiquette à droite de la barre, ou à droite de zéro pour une valeur négative
           Plot.text(d, { fy: "groupe", y: "mesure", x: (r) => Math.max(0, r.v), text: (r) => fmt.pct(r.v), dx: 4, textAnchor: "start" }),
         ],
