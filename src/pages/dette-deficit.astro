@@ -1,0 +1,356 @@
+---
+import Base from "../layouts/Base.astro";
+import Chart from "../components/Chart.astro";
+import Toc from "../components/Toc.astro";
+import { readCsv } from "../lib/data.js";
+import { fmt } from "../charts/format.js";
+import { PAYS } from "../charts/depenses-publiques.js";
+import { signe, soldePib, detteConstante, decomposition, parPeriode, tauxApparent, partsDetenteurs, nonResidentsEurope, moisAnnee } from "../charts/dette-deficit.js";
+
+const D = "/data/dette-deficit";
+const pib = readCsv("/data/depenses-publiques/pib.csv");
+const compte = readCsv(`${D}/compte.csv`);
+const solde = soldePib(readCsv(`${D}/solde.csv`));
+const dette = readCsv(`${D}/dette.csv`);
+const europe = readCsv(`${D}/europe.csv`);
+const taux = readCsv(`${D}/taux.csv`);
+const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+// Mise en forme
+const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
+const mds = (x) => fmt.md(Math.abs(x));
+const ordinal = (n) => (n === 1 ? "1er" : `${n}e`);
+const ARTICLE = { FR: "la", DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
+const avecArticle = (g) => { const a = ARTICLE[g]; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`; };
+const liste = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
+
+// 1. Déficit
+const c = (k, y) => compte.find((r) => r.na_item === k && r.year === y).value / 1000;
+const y = Math.max(...compte.map((r) => r.year));
+const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
+const dep = c("TE", y), rec = c("TR", y);
+const s13 = solde.filter((r) => r.secteur === "S13");
+const s = (year) => s13.find((r) => r.year === year);
+const deficit = -s(y).pct, deficitPrec = -s(y - 1).pct;
+const ecart = 100 - (100 * rec) / dep;
+const dernierExcedent = s13.filter((r) => r.pct > 0).at(-1).year;
+const excedentsAvant = s13.filter((r) => r.year <= dernierExcedent && r.pct > 0).length;
+const pireDeficit = s13.reduce((a, b) => (b.pct < a.pct ? b : a));
+const depuis1975 = s13.filter((r) => r.year > dernierExcedent);
+const sousTrois = depuis1975.filter((r) => Math.round(-r.pct * 10) / 10 <= 3).length;
+const y3 = depuis1975.filter((r) => Math.round(-r.pct * 10) / 10 <= 3).at(-1).year;
+const dixAvantCrise = [1993, 2009, 2020].map((yr) => -s(yr).pct);
+
+// Europe
+const eu = (item, geo, year) => europe.find((r) => r.na_item === item && r.geo === geo && r.year === year)?.value;
+const classement = (item, sens) => europe.filter((r) => r.na_item === item && r.year === y && r.geo !== "EU27_2020").sort((a, b) => sens * (a.value - b.value));
+const rangDeficit = classement("B9", 1), rangDette = classement("GD", -1);
+const iDef = rangDeficit.findIndex((r) => r.geo === "FR"), iDet = rangDette.findIndex((r) => r.geo === "FR");
+const devantDef = rangDeficit.slice(0, iDef).map((r) => `${avecArticle(r.geo)} (${fmt.pct(-r.value)})`);
+const devantDet = rangDette.slice(0, iDet).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
+const excedentaires = rangDeficit.filter((r) => r.value > 0).map((r) => avecArticle(r.geo));
+const auDela3 = rangDeficit.filter((r) => r.value < -3).length;
+const ue = -eu("B9", "EU27_2020", y);
+
+// 2. Dette
+const d13 = dette.filter((r) => r.secteur === "S13");
+const det = d13.at(-1), det0 = d13[0];
+const trim = readCsv(`${D}/dette-trimestrielle.csv`);
+const t = trim.at(-1);
+const FIN = ["fin mars", "fin juin", "fin septembre", "fin décembre"];
+const dernierTrim = `${FIN[t.trimestre - 1]} ${t.year}`;
+const cst = detteConstante(dette, pib);
+const multiple = cst.rows.at(-1).constant / cst.rows[0].constant;
+const depuis60 = d13.filter((r) => r.pct_pib <= 60).at(-1).year + 1;
+const premier100 = d13.find((r) => r.pct_pib > 100).year;
+const pop = readCsv("/data/population/population-france.csv");
+const popFin = (pop.find((r) => r.year === det.year + 1) ?? pop.at(-1)).population_1er_janvier;
+const parHabitant = Math.round((det.milliards_eur * 1e9) / popFin / 100) * 100;
+const net = trim.find((r) => r.year === det.year && r.trimestre === 4);
+const netPib = (100 * net.dette_nette_md) / gdp.get(det.year);
+const saut = (a, b) => d13.find((r) => r.year === b).pct_pib - d13.find((r) => r.year === a).pct_pib;
+const ue0 = 2000;
+
+// 3. Administrations
+const dv = (sec) => dette.find((r) => r.secteur === sec && r.year === det.year);
+const partEtat = (100 * dv("S1311").milliards_eur) / det.milliards_eur;
+const partLoc = (100 * dv("S1313").milliards_eur) / det.milliards_eur;
+const partSecu = (100 * dv("S1314").milliards_eur) / det.milliards_eur;
+const sv = (sec) => solde.find((r) => r.secteur === sec && r.year === y).milliards_eur;
+const etatToujours = solde.filter((r) => r.secteur === "S1311" && r.year >= 1995).every((r) => r.milliards_eur < 0);
+const secuExc = solde.filter((r) => r.secteur === "S1314" && r.year >= 1995 && r.milliards_eur > 0).length;
+const nbAnnees = y - 1995 + 1;
+
+// 4. Pourquoi la dette augmente
+const annees = decomposition(compte, dette, pib);
+const periodes = parPeriode(annees);
+const p1 = periodes[0], pDer = periodes.at(-1);
+const cetteAnnee = annees.at(-1);
+const stabilisant = -cetteAnnee.croissance;
+const primaireDepuis = annees.filter((r) => r.primaire <= 0).at(-1).year + 1;
+const inflation = annees.filter((r) => r.year >= 2021 && r.year <= 2023);
+const somme = (l, k) => l.reduce((a, r) => a + r[k], 0);
+
+// 5. Intérêts
+const interets = c("D41PAY", y), interets0 = c("D41PAY", 1995);
+const intPib = (yr) => (100 * c("D41PAY", yr)) / gdp.get(yr);
+const intMin = compte.filter((r) => r.na_item === "D41PAY").map((r) => ({ year: r.year, pct: intPib(r.year) })).reduce((a, b) => (b.pct < a.pct ? b : a));
+const cofog = readCsv("/data/depenses-publiques/cofog-detail.csv");
+const yc = cofog[0].year;
+const interetsFonction = cofog.find((r) => r.cofog === "GF0107").value / 1000;
+const defense = cofog.find((r) => r.cofog === "GF02").value / 1000;
+const enseignement = cofog.find((r) => r.cofog === "GF09").value / 1000;
+const app = tauxApparent(compte, dette);
+const app0 = app[0], app1 = app.at(-1);
+const mensuel = (g) => taux.filter((r) => r.geo === g && r.month).at(-1);
+const mFr = mensuel("FR"), mDe = mensuel("DE");
+const annuel = (yr) => taux.find((r) => r.geo === "FR" && r.year === yr && !r.month).value;
+// Mois depuis lequel la France emprunte plus cher que le pays, sans interruption
+const depuisQuand = (g) => {
+  const m = taux.filter((r) => r.geo === g && r.month);
+  const fr = taux.filter((r) => r.geo === "FR" && r.month);
+  const i = m.findLastIndex((r, k) => r.value >= fr[k].value);
+  return moisAnnee(m[i + 1]);
+};
+const plusChers = ["IT", "ES"].filter((g) => mFr.value > mensuel(g).value);
+const unPoint = det.milliards_eur / 100;
+
+// 6. Détenteurs
+const detRows = readCsv(`${D}/detenteurs.csv`);
+const parts = partsDetenteurs(detRows);
+const yh = Math.max(...parts.map((r) => r.year)), yh0 = Math.min(...parts.map((r) => r.year));
+const ph = (sec, yr = yh) => parts.find((r) => r.sector2 === sec && r.year === yr);
+const bdfMax = parts.filter((r) => r.sector2 === "S121").reduce((a, b) => (b.part > a.part ? b : a));
+const nre = nonResidentsEurope(readCsv(`${D}/detenteurs-europe.csv`), detRows);
+const partPays = (g) => `${fmt.int(nre.find((r) => r.geo === g).part)} %`;
+const bdf = readCsv(`${D}/detention-bdf.csv`).at(-1);
+const dateBdf = new Date(bdf.date).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+
+const toc = [
+  { id: "deficit", label: "1. Le déficit", children: [
+    { id: "recettes-depenses", label: "1.1 Dépenses et recettes" },
+    { id: "histoire", label: "1.2 Depuis 1949" },
+    { id: "deficit-en-europe", label: "1.3 Comparaison européenne" },
+  ] },
+  { id: "dette", label: "2. La dette", children: [
+    { id: "montant", label: "2.1 Montant et poids dans l'économie" },
+    { id: "dette-en-europe", label: "2.2 Comparaison européenne" },
+  ] },
+  { id: "administrations", label: "3. Quelles administrations s'endettent" },
+  { id: "pourquoi", label: "4. Pourquoi la dette augmente" },
+  { id: "interets", label: "5. Ce que coûte la dette", children: [
+    { id: "charge", label: "5.1 Les intérêts" },
+    { id: "taux", label: "5.2 Les taux d'intérêt" },
+  ] },
+  { id: "detenteurs", label: "6. Qui détient la dette", children: [
+    { id: "par-detenteur", label: "6.1 Par type de détenteur" },
+    { id: "etranger", label: "6.2 Comparaison européenne" },
+  ] },
+  { id: "donnees", label: "7. À propos des données" },
+];
+---
+<Base title="Dette et déficit" description={`Le déficit public atteint ${fmt.pct(deficit)} du PIB en ${y} et la dette ${fmt.pct(det.pct_pib)} du PIB.`}>
+  <h1>Dette et déficit</h1>
+  <p class="lede">
+    En {y}, les administrations publiques ont dépensé <strong>{mds(s(y).milliards_eur)}</strong> de plus qu'elles n'ont reçu,
+    soit un déficit de <strong>{fmt.pct(deficit)} du PIB</strong>. Leur dette atteint {fmt.md(t.dette_md)} à {dernierTrim},
+    ou <strong>{fmt.pct(t.pct_pib)} du PIB</strong>.
+  </p>
+  <p class="meta">Dernière mise à jour : décembre 2026 · Données {s13[0].year}–{t.year}</p>
+
+  <Toc items={toc} />
+
+  <p>
+    Le <strong>déficit</strong> est l'écart entre les dépenses et les recettes d'une année. La <strong>dette</strong> est
+    le total de ce que les administrations publiques doivent encore à un moment donné. Un déficit se finance surtout en empruntant :
+    il s'ajoute donc à la dette, qui résume les déficits passés.
+  </p>
+
+  <h2 id="deficit"><span class="num">1</span>Le déficit</h2>
+
+  <h3 id="recettes-depenses"><span class="num">1.1</span>Dépenses et recettes</h3>
+  <p>
+    En {y}, les administrations publiques ont dépensé {fmt.md(dep)} et reçu {fmt.md(rec)}. Les recettes couvrent donc
+    {fmt.int(100 - ecart)} % des dépenses. Le déficit est de {fmt.pct(deficit)} du PIB,
+    {deficit < deficitPrec ? "en baisse" : "en hausse"} par rapport à {y - 1} ({fmt.pct(deficitPrec)}).
+    {y === 2025 && <>Selon l'<a href="https://www.insee.fr/fr/statistiques/8997691">Insee</a>, cette baisse vient surtout des recettes, portées par
+    des hausses d'impôts et de cotisations, dont une contribution exceptionnelle sur les bénéfices des grandes entreprises. Les dépenses ont aussi ralenti, avec le recul de l'inflation.</>}
+  </p>
+  <Chart id="deficit-recettes-depenses" />
+
+  <h3 id="histoire"><span class="num">1.2</span>Depuis 1949</h3>
+  <p>
+    Le dernier excédent public date de {dernierExcedent}. Le solde est négatif chaque année depuis, alors que
+    {excedentsAvant} années avaient été excédentaires entre {s13[0].year} et {dernierExcedent}.
+    Les déficits se creusent pendant les crises, quand les recettes baissent et que les dépenses de soutien augmentent :
+    {fmt.pct(dixAvantCrise[0])} du PIB en 1993, {fmt.pct(dixAvantCrise[1])} en 2009 et {fmt.pct(dixAvantCrise[2])} en 2020{pireDeficit.year === 2020 ? ", le niveau le plus élevé de la série" : ""}.
+  </p>
+  <p>
+    Sur les {depuis1975.length} années écoulées depuis {dernierExcedent}, le déficit a été inférieur ou égal à 3 % du PIB, la valeur de référence européenne,
+    {sousTrois} fois. La dernière fois remonte à {y3}.
+  </p>
+  <Chart id="deficit-depuis-1949" />
+
+  <h3 id="deficit-en-europe"><span class="num">1.3</span>Comparaison européenne</h3>
+  <p>
+    Le déficit de l'ensemble de l'Union européenne est de {fmt.pct(ue)} du PIB en {y}, contre {fmt.pct(deficit)} pour la France.
+    Parmi les quinze pays comparés ici, la France a le {iDef === 0 ? "déficit le plus élevé" : `${ordinal(iDef + 1)} déficit le plus élevé, derrière ${liste(devantDef)}`}.
+    Au total, {auDela3} de ces pays dépassent 3 % du PIB{excedentaires.length > 0 ? `, tandis que ${liste(excedentaires)} sont en excédent` : ""}.
+  </p>
+  <Chart id="deficit-europe" />
+
+  <h2 id="dette"><span class="num">2</span>La dette</h2>
+
+  <h3 id="montant"><span class="num">2.1</span>Montant et poids dans l'économie</h3>
+  <p>
+    La dette publique est de {fmt.md(det.milliards_eur)} fin {det.year}, soit {fmt.pct(det.pct_pib)} du PIB, contre {fmt.pct(det0.pct_pib)} en {det0.year}.
+    Elle dépasse 60 % du PIB sans interruption depuis {depuis60} et 100 % depuis {premier100}. Une fois l'inflation corrigée,
+    elle a été multipliée par {fmt.dec1(multiple)} depuis {cst.rows[0].year}.
+  </p>
+  <p>
+    La hausse s'est faite par paliers. Le ratio a gagné {pts(saut(2007, 2010))} entre 2007 et 2010, après la crise financière,
+    puis {pts(saut(2019, 2020))} pour la seule année 2020, avec la crise sanitaire. Entre 2014 et 2019, il n'a presque pas bougé
+    ({saut(2014, 2019) > 0 ? "+" : "−"}{pts(saut(2014, 2019))}).
+  </p>
+  <p>
+    Rapportée à la population, la dette représente environ {fmt.int(parHabitant)} € par habitant fin {det.year}. Ce chiffre donne un ordre de grandeur,
+    mais ce n'est pas une somme que chacun devra rembourser : les emprunts arrivés à échéance sont en général remplacés par de nouveaux.
+    Les administrations possèdent aussi des actifs. En retirant leurs dépôts, leurs créances et les titres de dette qu'elles détiennent,
+    on obtient une dette nette de {fmt.pct(netPib)} du PIB.
+  </p>
+  <Chart id="dette-totale" />
+
+  <h3 id="dette-en-europe"><span class="num">2.2</span>Comparaison européenne</h3>
+  <p>
+    La dette publique française est {iDet === 0 ? "la plus élevée" : `la ${ordinal(iDet + 1)} plus élevée`} des quinze pays comparés{iDet > 0 ? `, derrière ${liste(devantDet)}` : ""}.
+    En {ue0}, elle était proche de celle de l'Allemagne ({fmt.pct(eu("GD", "FR", ue0))} du PIB contre {fmt.pct(eu("GD", "DE", ue0))}) et inférieure à la moyenne
+    de l'Union européenne ({fmt.pct(eu("GD", "EU27_2020", ue0))}). Depuis, les trajectoires ont divergé : fin {y}, la dette allemande est de {fmt.pct(eu("GD", "DE", y))}
+    du PIB et celle de l'Union de {fmt.pct(eu("GD", "EU27_2020", y))}.
+  </p>
+  <p>
+    Depuis 2020, la dette a nettement reculé en Grèce ({fmt.pct(eu("GD", "EL", 2020))} du PIB en 2020, {fmt.pct(eu("GD", "EL", y))} en {y}) et au Portugal
+    ({fmt.pct(eu("GD", "PT", 2020))} puis {fmt.pct(eu("GD", "PT", y))}). En France, elle est passée de {fmt.pct(eu("GD", "FR", 2020))} à {fmt.pct(eu("GD", "FR", y))}.
+  </p>
+  <Chart id="dette-europe" />
+
+  <h2 id="administrations"><span class="num">3</span>Quelles administrations s'endettent</h2>
+  <p>
+    L'État et ses organismes portent {fmt.int(partEtat)} % de la dette publique, la sécurité sociale {fmt.int(partSecu)} % et les collectivités
+    locales {fmt.int(partLoc)} %. En {y}, le déficit vient d'abord de l'État ({mds(sv("S1311"))}), puis des collectivités locales ({mds(sv("S1313"))})
+    et de la sécurité sociale ({mds(sv("S1314"))}).
+  </p>
+  <p>
+    {etatToujours && "L'État et ses organismes sont en déficit chaque année depuis 1995. "}La sécurité sociale a été excédentaire {secuExc} années sur {nbAnnees} :
+    son solde suit davantage l'emploi, dont dépendent les cotisations. Les collectivités locales ne peuvent pas emprunter pour
+    financer leurs dépenses courantes, seulement pour investir. Ces soldes dépendent aussi des transferts entre administrations : l'État verse chaque année des dotations
+    aux collectivités et des recettes d'impôts à la sécurité sociale, qui pèsent sur son propre déficit.
+  </p>
+  <Chart id="dette-administrations" />
+
+  <h2 id="pourquoi"><span class="num">4</span>Pourquoi la dette augmente</h2>
+  <p>
+    Le poids de la dette dans le PIB dépend de trois grandes forces. Deux l'alourdissent : le déficit hors intérêts, et les intérêts eux-mêmes.
+    La troisième l'allège : quand le PIB augmente, par la croissance ou par l'inflation, une même dette pèse moins lourd.
+  </p>
+  <p>
+    De {p1.debut} à {p1.fin}, les recettes ont dépassé les dépenses hors intérêts sur l'ensemble de la période, et la croissance a compensé une grande partie des intérêts : la dette n'a augmenté que
+    de {pts(p1.variation)} de PIB. Depuis {primaireDepuis}, les dépenses dépassent les recettes chaque année, même sans compter les intérêts.
+    De {pDer.debut} à {pDer.fin}, ce déficit hors intérêts a ajouté {pts(pDer.primaire)} de PIB à la dette, et les intérêts {pts(pDer.interets)}.
+  </p>
+  <p>
+    Les années 2021 à 2023 montrent l'effet de l'inflation et du rebond de l'activité : malgré des déficits élevés, la dette a reculé de {pts(somme(inflation, "variation"))} de PIB,
+    parce que la hausse du PIB en valeur l'a allégée de {pts(somme(inflation, "croissance"))}. Cet effet s'est réduit depuis. En {y}, avec une
+    hausse du PIB en valeur de {fmt.pct(100 * (gdp.get(y) / gdp.get(y - 1) - 1))}, un déficit d'environ {fmt.pct(stabilisant)} du PIB aurait suffi à stabiliser la dette.
+    Il a été de {fmt.pct(deficit)}.
+  </p>
+  <Chart id="dette-pourquoi" />
+
+  <h2 id="interets"><span class="num">5</span>Ce que coûte la dette</h2>
+
+  <h3 id="charge"><span class="num">5.1</span>Les intérêts</h3>
+  <p>
+    Les administrations publiques ont versé {fmt.md(interets)} d'intérêts en {y}, soit {fmt.pct(intPib(y))} du PIB. C'est moins, en part du PIB, qu'en 1995
+    ({fmt.pct(intPib(1995))}), alors que la dette pèse deux fois plus lourd : les taux d'intérêt ont beaucoup baissé entre-temps.
+    Le point bas date de {intMin.year} ({fmt.pct(intMin.pct)} du PIB). La charge remonte depuis, avec la hausse des taux et celle de la dette.
+  </p>
+  <p>
+    Pour comparer, en {yc}, les intérêts ({fmt.md(interetsFonction)} dans la répartition des dépenses par fonction) ont dépassé les dépenses de défense ({fmt.md(defense)}) et représenté
+    {fmt.int((100 * interetsFonction) / enseignement)} % des dépenses d'enseignement ({fmt.md(enseignement)}). Le détail est sur la page <a href={`${siteBase}/depenses-publiques/`}>Dépenses publiques</a>.
+  </p>
+  <Chart id="dette-interets" />
+
+  <h3 id="taux"><span class="num">5.2</span>Les taux d'intérêt</h3>
+  <p>
+    Le taux auquel l'État emprunte à 10 ans était de {signe(annuel(2020))} % en moyenne en 2020 : les investisseurs acceptaient de
+    perdre un peu d'argent pour lui prêter. Il est de {fmt.pct(mFr.value)} en {moisAnnee(mFr)}.
+    {plusChers.length === 2 && <>C'est désormais plus que l'Espagne ({fmt.pct(mensuel("ES").value)}), sans interruption depuis {depuisQuand("ES")}, et que l'Italie ({fmt.pct(mensuel("IT").value)}), depuis {depuisQuand("IT")}.</>}
+    L'Allemagne emprunte à {fmt.pct(mDe.value)}, soit un écart de {pts(mFr.value - mDe.value)}.
+  </p>
+  <p>
+    Cette hausse ne se répercute que peu à peu. Les emprunts en cours gardent en général le taux fixé à leur émission, et seuls les nouveaux emprunts
+    sont faits au taux du moment. Le taux moyen payé sur l'ensemble de la dette était ainsi de {fmt.pct(app1.value)} en {app1.year}, contre {fmt.pct(app0.value)} en {app0.year}.
+    Comme il reste inférieur au taux des nouveaux emprunts, la charge d'intérêts devrait continuer à augmenter si les taux restent à leur niveau actuel.
+    À titre d'ordre de grandeur, un point de taux en plus sur toute la dette représente {fmt.md(unPoint)} par an.
+  </p>
+  <Chart id="dette-taux" />
+
+  <h2 id="detenteurs"><span class="num">6</span>Qui détient la dette</h2>
+
+  <h3 id="par-detenteur"><span class="num">6.1</span>Par type de détenteur</h3>
+  <p>
+    Fin {yh}, {fmt.int(ph("S2").part)} % de la dette publique est détenue par des non-résidents, contre {fmt.int(ph("S2", yh0).part)} % fin {yh0}. Ce sont des investisseurs établis hors
+    de France, par exemple des banques, des fonds, des assureurs ou des banques centrales. Les statistiques utilisées ici ne précisent pas leur pays.
+    Le reste est détenu en France, par les banques ({fmt.int(ph("S122_S123").part)} %), la Banque de France ({fmt.int(ph("S121").part)} %) et
+    les assureurs, fonds et autres sociétés financières ({fmt.int(ph("S124-S129").part)} %). Les ménages en détiennent aussi, surtout de façon indirecte, par exemple par l'assurance-vie.
+  </p>
+  <p>
+    La part de la Banque de France recule depuis son maximum de {fmt.int(bdfMax.part)} % en {bdfMax.year}. Elle avait acheté de la dette publique dans le cadre de la politique
+    monétaire de la zone euro, et <a href="https://www.banque-france.fr/fr/communiques-de-presse/precisions-sur-le-programme-de-detention-de-la-dette-publique-par-la-banque-de-france">ne remplace plus</a> les titres qui arrivent à échéance.
+    D'autres acheteurs prennent le relais, dont les non-résidents : la Banque de France estime leur part à {fmt.pct(bdf.part_non_residents_pct)} de la dette à long terme à fin {dateBdf},
+    sur un périmètre un peu différent.
+  </p>
+  <Chart id="dette-detenteurs" />
+
+  <h3 id="etranger"><span class="num">6.2</span>Comparaison européenne</h3>
+  <p>
+    La part détenue à l'étranger est de {partPays("FR")} en France, au {ordinal(nre.findIndex((r) => r.geo === "FR") + 1)} rang des quinze pays comparés, contre {partPays("DE")} en Allemagne,
+    {partPays("BE")} en Belgique et {partPays("IT")} en Italie. Une forte part à l'étranger peut se lire de deux façons. Elle montre que la dette attire des acheteurs
+    variés, ce qui aide à la financer. Elle signifie aussi qu'une part plus grande des intérêts sort du pays, et que le financement dépend davantage de la confiance d'investisseurs étrangers.
+  </p>
+  <Chart id="dette-non-residents-europe" />
+
+  <h2 id="donnees"><span class="num">7</span>À propos des données</h2>
+  <p>
+    <strong>Périmètre.</strong> Les administrations publiques regroupent l'État et ses organismes, la sécurité sociale et les collectivités locales.
+    Le déficit présenté ici n'est donc pas celui du seul budget de l'État, souvent cité au moment du vote de la loi de finances.
+    Les entreprises publiques, comme la SNCF ou EDF, ne sont comptées que lorsque les comptables nationaux les classent parmi les administrations.
+  </p>
+  <p>
+    <strong>Dette « au sens de Maastricht ».</strong> C'est la définition commune aux pays européens. Elle compte les dépôts, les titres de dette et les crédits, à leur valeur de
+    remboursement, et ne compte pas les dettes entre administrations. C'est une dette brute : les actifs des administrations n'en sont pas déduits. Elle ne comprend pas
+    non plus les engagements futurs, comme les retraites à verser.
+    La dette nette, telle que l'Insee la calcule, retire les dépôts, les crédits et les titres de dette détenus par les administrations sur les autres secteurs, mais pas leurs actions ni leur patrimoine immobilier.
+  </p>
+  <p>
+    <strong>Règles européennes.</strong> Les valeurs de référence de 3 % du PIB pour le déficit et de 60 % pour la dette viennent du traité de Maastricht (1992).
+    Elles sont tracées comme repères : ce ne sont pas des seuils économiques au-delà desquels une dette deviendrait insoutenable.
+  </p>
+  <p>
+    <strong>Variation de la dette (section 4).</strong> C'est un calcul de notre part. L'effet de la croissance est la différence entre la dette de l'année précédente rapportée au nouveau PIB et
+    la même dette rapportée à l'ancien. Les « autres facteurs » sont obtenus par différence ; l'Insee en publie le détail (tableau 3.105). Sur une période, les contributions annuelles sont additionnées.
+  </p>
+  <p>
+    <strong>Sources.</strong> Les séries longues sur la France viennent de l'Insee (<a href="https://www.insee.fr/fr/statistiques/8988843">dette et déficit au sens de Maastricht</a>, tableaux 3.101 et 3.106,
+    version d'août 2026) et le dernier trimestre des <a href="https://www.insee.fr/fr/statistiques/9203481">Informations rapides</a> de décembre 2026.
+    Les comparaisons européennes, les recettes, les dépenses, les intérêts, les taux et les détenteurs viennent d'Eurostat
+    (<a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_edpt1/default/table">gov_10dd_edpt1</a>,
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table">gov_10a_main</a>,
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10dd_ggd/default/table">gov_10dd_ggd</a>,
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/irt_lt_mcby_m/default/table">irt_lt_mcby_m</a>), à partir des données des instituts nationaux.
+    La part des non-résidents la plus récente vient de la <a href={bdf.source}>Banque de France</a>.
+  </p>
+  <p>
+    <strong>Révisions.</strong> Les chiffres des dernières années sont provisoires. Le déficit de 2025 a par exemple été légèrement revu à la baisse entre les comptes publiés par l'Insee en mai 2026 et ceux d'août, utilisés ici.
+    Le ratio trimestriel rapporte la dette au PIB des quatre derniers trimestres.
+  </p>
+</Base>
