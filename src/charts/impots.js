@@ -3,7 +3,7 @@
 // renvoie les options d'Observable Plot. Les données viennent d'un CSV dans /public/data.
 import * as Plot from "@observablehq/plot";
 import { fmt } from "./format.js";
-import { drawTreemap, drawTable } from "./treemap.js";
+import { drawTable } from "./treemap.js";
 import { PAYS, deflateur } from "./depenses-publiques.js";
 
 const TOTAUX = "/data/impots/prelevements-totaux.csv";
@@ -21,7 +21,7 @@ const SOURCE_PIB = {
   url: URL_TAXAG,
 };
 
-// Grands groupes de prélèvements (treemap) et leurs couleurs
+// Grands groupes de prélèvements et leurs couleurs
 export const GROUPES = {
   cotisations: "Cotisations sociales",
   revenus: "Impôts sur le revenu et le patrimoine",
@@ -32,7 +32,6 @@ export const GROUPES = {
 const COULEURS = {
   cotisations: "#2f8f80", revenus: "#3f6fc9", consommation: "#c98a1e", production: "#8a6a4a", capital: "#7c6fd0",
 };
-const GROUPES_COURT = { revenus: "Revenus et patrimoine", consommation: "Consommation", production: "Production" };
 
 // Catégories (structure.csv), libellés en français
 export const CATEGORIES = {
@@ -50,7 +49,30 @@ export const CATEGORIES = {
   "successions-donations": "Droits de succession et de donation",
 };
 
-// Panneaux des petits multiples : regroupements de catégories
+// Libellés courts pour les barres (le libellé complet est dans l'infobulle et le tableau)
+const CATEGORIES_COURT = {
+  tva: "TVA",
+  "autres-produits": "Autres taxes sur les produits",
+  "revenu-menages": "Impôt sur le revenu, CSG, CRDS",
+  societes: "Impôt sur les sociétés",
+  "autres-revenus-patrimoine": "Taxe d'habitation, IFI…",
+  "cotisations-employeurs": "Cotisations des employeurs",
+  "cotisations-salaries": "Cotisations des salariés",
+  "cotisations-independants": "Cotisations des indépendants",
+  foncier: "Taxes foncières",
+  "masse-salariale": "Taxes sur les salaires",
+  "autres-production": "Autres impôts sur la production",
+  "successions-donations": "Successions et donations",
+};
+
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+// Regroupements de catégories pour le graphique d'évolution
 export const PANNEAUX = [
   ["Cotisations sociales des employeurs", ["cotisations-employeurs"]],
   ["Impôts sur le revenu des ménages (dont CSG)", ["revenu-menages"]],
@@ -61,6 +83,17 @@ export const PANNEAUX = [
   ["Impôt sur les sociétés", ["societes"]],
   ["Patrimoine et successions", ["autres-revenus-patrimoine", "successions-donations"]],
 ];
+
+const COURT_PANNEAUX = {
+  "Cotisations sociales des employeurs": "Cotisations employeurs",
+  "Impôts sur le revenu des ménages (dont CSG)": "Revenu des ménages (IR, CSG)",
+  "Cotisations des salariés et indépendants": "Cotisations salariés, indép.",
+  "Autres taxes sur la consommation": "Autres taxes conso.",
+  "Impôts sur la production": "Impôts production",
+  "Impôt sur les sociétés": "Impôt sociétés",
+  "Patrimoine et successions": "Patrimoine, successions",
+};
+const COULEURS_PANNEAUX = ["#2f8f80", "#3f6fc9", "#c98a1e", "#7fbfb4", "#e0b25c", "#8a6a4a", "#1f4e9c", "#7c6fd0"];
 
 export const ADMINISTRATIONS_NOMS = {
   S1314: "Sécurité sociale",
@@ -182,18 +215,17 @@ export const charts = [
     },
   },
   {
-    id: "impots-treemap",
+    id: "impots-categories",
     title: "D'où viennent les prélèvements obligatoires ?",
-    subtitle: "Prélèvements obligatoires par catégorie. La surface de chaque rectangle est proportionnelle au montant.",
+    subtitle: "Prélèvements obligatoires par catégorie, regroupés par grande famille, dernière année disponible.",
     data: [STRUCTURE, POPULATION],
-    wide: true,
     source: {
       name: "Eurostat, principaux agrégats fiscaux des administrations publiques (gov_10a_taxag), d'après l'Insee ; Insee, estimations de population (par habitant)",
       url: URL_TAXAG,
     },
     notes: "Catégories du système européen de comptes (SEC 2010). La CSG et la CRDS y sont des impôts sur le revenu, pas des cotisations sociales. Les montants non recouvrables, déduits du total, ne sont pas représentés. Par habitant : population moyenne de l'année.",
     controls: [
-      { key: "vue", options: [["treemap", "Treemap"], ["tableau", "Tableau"]] },
+      { key: "vue", options: [["barres", "Graphique"], ["tableau", "Tableau"]] },
       { key: "unite", options: [["md", "Md€"], ["hab", "€ par habitant"]] },
     ],
     render: ([structure, pop], { width, state }) => {
@@ -201,54 +233,89 @@ export const charts = [
       const p0 = pop.find((r) => r.year === y)?.population_1er_janvier;
       const p1 = pop.find((r) => r.year === y + 1)?.population_1er_janvier ?? p0;
       const population = (p0 + p1) / 2;
-      const d = structure.filter((r) => r.year === y && r.groupe in GROUPES);
+      const d = structure.filter((r) => r.year === y && r.groupe in GROUPES && r.value > 0);
       const total = d.reduce((a, r) => a + r.value, 0);
-      const tree = {
-        name: "Total",
-        children: Object.keys(GROUPES).map((g) => ({
-          name: state.vue === "treemap" ? GROUPES_COURT[g] ?? GROUPES[g] : GROUPES[g],
-          color: COULEURS[g],
-          children: d.filter((r) => r.groupe === g && r.value > 0).map((r) => ({ name: CATEGORIES[r.categorie], value: r.value })),
-        })),
-      };
-      const format =
-        state.unite === "hab"
-          ? (v) => `${fmt.int((v * 1e6) / population)} €`
-          : (v) => (v >= 9950 ? fmt.md(v / 1000) : `${fmt.dec1(v / 1000)} Md€`);
-      const labels = { value: "Montant", share: "Part des prélèvements", head: "Prélèvement" };
-      return state.vue === "tableau"
-        ? drawTable(tree, { format, total, labels, unitLabel: state.unite === "hab" ? `€ par habitant (${y})` : `Md€ (${y})` })
-        : drawTreemap(tree, { width, format, total, labels });
+      const conv = state.unite === "hab" ? (v) => (v * 1e6) / population : (v) => v / 1000;
+      const format = state.unite === "hab" ? (v) => `${fmt.int(v)} €` : (v) => (v >= 9.95 ? fmt.md(v) : `${fmt.dec1(v)} Md€`);
+      const sum = (g) => d.filter((r) => r.groupe === g).reduce((a, r) => a + r.value, 0);
+      const groupes = Object.keys(GROUPES).sort((a, b) => sum(b) - sum(a));
+
+      if (state.vue === "tableau") {
+        const tree = {
+          name: "Total",
+          children: groupes.map((g) => ({
+            name: GROUPES[g],
+            color: COULEURS[g],
+            children: d.filter((r) => r.groupe === g).map((r) => ({ name: CATEGORIES[r.categorie], value: conv(r.value) })),
+          })),
+        };
+        return drawTable(tree, {
+          format, total: conv(total), labels: { head: "Prélèvement" },
+          unitLabel: state.unite === "hab" ? `€ par habitant (${y})` : `Md€ (${y})`,
+        });
+      }
+
+      // Un petit graphique en barres par famille, sur une échelle commune
+      const max = Math.max(...d.map((r) => conv(r.value)));
+      const wrap = el("div", "bars-by-group");
+      for (const g of groupes) {
+        const rows = d.filter((r) => r.groupe === g).sort((a, b) => b.value - a.value)
+          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie] }));
+        const head = el("div", "bars-group-head");
+        const sw = el("i", "tm-swatch");
+        sw.style.background = COULEURS[g];
+        head.append(sw, el("strong", null, GROUPES[g]), ` · ${format(conv(sum(g)))} · ${fmt.int((100 * sum(g)) / total)} % du total`);
+        const svg = Plot.plot({
+          width,
+          height: 12 + rows.length * 28,
+          marginLeft: width < 600 ? 150 : 230,
+          marginRight: 70,
+          marginTop: 4,
+          marginBottom: 4,
+          style: { fontSize: "13px" },
+          x: { axis: null, domain: [0, max] },
+          y: { label: null, tickSize: 0, domain: rows.map((r) => r.nom), padding: 0.25 },
+          marks: [
+            Plot.barX(rows, { y: "nom", x: "v", fill: COULEURS[g] }),
+            Plot.text(rows, { y: "nom", x: "v", text: (r) => format(r.v), dx: 4, textAnchor: "start" }),
+            Plot.tip(rows, Plot.pointerY({ y: "nom", x: "v", title: (r) => `${r.complet}\n${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements` })),
+          ],
+        });
+        wrap.append(head, svg);
+      }
+      return wrap;
     },
   },
   {
     id: "impots-structure-evolution",
     title: "Comment les prélèvements ont évolué, catégorie par catégorie",
-    subtitle: "Prélèvements obligatoires par catégorie, en pourcentage du PIB. Chaque panneau a sa propre échelle.",
+    subtitle: "Prélèvements obligatoires par catégorie, en pourcentage du PIB.",
     data: [STRUCTURE, PIB],
     source: SOURCE_PIB,
-    notes: "Les échelles diffèrent d'un panneau à l'autre : comparez les tendances, pas les hauteurs. Les sauts de 1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG.",
+    notes: "Les sauts de 1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez le graphique pour lire les valeurs d'une année.",
     plot: ([structure, pib]) => {
       const d = panneauxPib(structure, pib);
-      return PANNEAUX.map(([panneau]) => {
-        const s = d.filter((r) => r.panneau === panneau);
-        const max = Math.max(...s.map((r) => r.value));
-        return {
-          caption: panneau,
-          height: 150,
-          marginLeft: 40,
-          marginRight: 16,
-          x: { label: null, tickFormat: fmt.year, ticks: 3 },
-          y: { label: null, grid: true, ticks: 3, domain: [0, Math.ceil(max * 1.15)], tickFormat: fmt.pct },
-          marks: [
-            Plot.ruleY([0]),
-            Plot.lineY(s, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 2 }),
-            Plot.dot(s.slice(-1), { x: "year", y: "value", fill: ACCENT, r: 3 }),
-            Plot.text(s.slice(-1), { x: "year", y: "value", text: (r) => `${fmt.dec1(r.value)} %`, dy: -12, textAnchor: "end", fontSize: 11 }),
-            Plot.tip(s, Plot.pointerX({ x: "year", y: "value", title: (r) => `${r.year} : ${fmt.pct(r.value)} du PIB` })),
-          ],
-        };
-      });
+      const last = Math.max(...d.map((r) => r.year));
+      const fin = d.filter((r) => r.year === last).sort((a, b) => a.value - b.value);
+      // Étiquettes en bout de ligne, écartées pour ne pas se chevaucher
+      const ecart = 0.42;
+      fin.forEach((r, i) => (r.ly = i === 0 ? r.value : Math.max(r.value, fin[i - 1].ly + ecart)));
+      const max = Math.max(...d.map((r) => r.value));
+      return {
+        marginLeft: 44,
+        marginRight: 215,
+        height: 480,
+        y: { grid: true, label: "% du PIB", tickFormat: (v) => `${v} %`, domain: [0, Math.ceil(max + 0.5)] },
+        x: { label: null, tickFormat: fmt.year },
+        color: { domain: PANNEAUX.map(([p]) => p), range: COULEURS_PANNEAUX },
+        marks: [
+          Plot.ruleY([0]),
+          Plot.lineY(d, { x: "year", y: "value", stroke: "panneau", strokeWidth: 2 }),
+          Plot.dot(fin, { x: "year", y: "value", fill: "panneau", r: 3 }),
+          Plot.text(fin, { x: "year", y: "ly", text: (r) => `${COURT_PANNEAUX[r.panneau] ?? r.panneau} ${fmt.dec1(r.value)} %`, fill: "panneau", textAnchor: "start", dx: 8, fontSize: 12 }),
+          Plot.tip(d, Plot.pointer({ x: "year", y: "value", stroke: "panneau", title: (r) => `${r.panneau}\n${r.year} : ${fmt.pct(r.value)} du PIB` })),
+        ],
+      };
     },
   },
   {
