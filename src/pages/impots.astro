@@ -35,6 +35,17 @@ const yu0 = ueSerie[0].year;
 const ecartUe0 = totalPib.find((r) => r.year === yu0).value - ueSerie[0].value;
 const ARTICLE = { DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
 const avecArticle = (g) => { const a = ARTICLE[g] ?? ""; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`.trim(); };
+// Plus forte baisse annuelle du taux (en points de PIB)
+const variations = totalPib.slice(1).map((r, i) => ({ year: r.year, d: r.value - totalPib[i].value }));
+const plusForteBaisse = variations.reduce((a, b) => (b.d < a.d ? b : a));
+// Classement de la France les années précédentes (il change d'une année à l'autre)
+const rangEn = (yr) => {
+  const l = totaux.filter((r) => r.unit === "PC_GDP" && r.year === yr && r.geo !== "EU27_2020").sort((a, b) => b.value - a.value);
+  return { rang: l.findIndex((r) => r.geo === "FR") + 1, premier: l[0] };
+};
+const anneesRang = [y - 2, y - 1].map((yr) => ({ yr, ...rangEn(yr) })).filter((r) => r.rang > 0);
+const autresRangs = anneesRang.filter((r) => r.rang !== rangFrance);
+const autreRang = autresRangs.length && autresRangs.every((r) => r.premier.geo === autresRangs[0].premier.geo) ? { ...autresRangs[0], yr: autresRangs.map((r) => r.yr).join(" et en ") } : autresRangs[0];
 const devant = compare.slice(0, rangFrance - 1).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
 const suivant = compare[rangFrance];
 
@@ -184,7 +195,8 @@ const toc = [
   <p>
     Rapportés à la richesse produite, les prélèvements obligatoires représentaient {fmt.pct(pibLast)} du PIB en {y},
     contre {fmt.pct(pibFirst)} en {y0}. Le taux est resté dans une bande étroite : de {fmt.pct(min.value)} en {min.year}
-    à {fmt.pct(peak.value)} en {peak.year}, son niveau le plus élevé.
+    à {fmt.pct(peak.value)} en {peak.year}, son niveau le plus élevé. La plus forte baisse sur un an date de {plusForteBaisse.year}
+    ({pts(plusForteBaisse.d)}){plusForteBaisse.year === 2023 ? ". Selon l'Insee, les recettes ont alors progressé beaucoup moins vite que le PIB en valeur, gonflé par l'inflation, avec un net repli de l'impôt sur les sociétés et des droits de mutation, après la chute des ventes immobilières" : ""}.
   </p>
   <Chart id="impots-pib" />
 
@@ -195,6 +207,9 @@ const toc = [
     {rangFrance === 1
       ? `Elle a le taux le plus élevé des pays comparés ici, devant ${avecArticle(suivant.geo)} (${fmt.pct(suivant.value)}).`
       : `Parmi les pays comparés ici, elle se classe au ${rangFrance}e rang, derrière ${devant.join(", ")}.`}
+    {autreRang && (autreRang.rang === 1 || rangFrance === 1)
+      ? `Les écarts en tête sont faibles et le classement change d'une année à l'autre : en ${autreRang.yr}, ${autreRang.rang === 1 ? "la France était première" : `${avecArticle(autreRang.premier.geo)} devançait la France`}.`
+      : ""}
     Ces écarts reflètent en partie l'organisation de la protection sociale : quand les retraites ou la santé passent
     par des régimes publics, elles sont financées par des prélèvements obligatoires.
     L'écart avec l'Union était de {pts(ecartUe0)} en {yu0} : la vue « Évolution » du graphique montre les trajectoires de chaque pays.
@@ -294,7 +309,9 @@ const toc = [
     La même opération a été répétée en 2018.
   </p>
   <p>
-    Les cotisations des employeurs sont passées de {p1(employeurs.from)} à {p1(employeurs.to)} du PIB.
+    Les cotisations des employeurs sont passées de {p1(employeurs.from)} à {p1(employeurs.to)} du PIB. La baisse de 2019
+    correspond à la transformation du crédit d'impôt pour la compétitivité et l'emploi (CICE) en baisse durable des
+    cotisations patronales.
     Les autres impôts courants, surtout la taxe d'habitation et l'impôt sur la fortune, sont tombés de
     {md(autresMax.value)} en {autresMax.year} à {md(cat("autres-revenus-patrimoine"))} en {ys}, après la suppression
     de la taxe d'habitation sur les résidences principales et le remplacement de l'ISF par l'IFI.
@@ -408,7 +425,7 @@ const toc = [
     <a href="https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table">gov_10a_taxag</a>,
     mis à jour en avril et en octobre). Les montants en euros constants et les parts du PIB par catégorie utilisent le PIB
     et son indice de prix (<a href="https://ec.europa.eu/eurostat/databrowser/view/nama_10_gdp/default/table">nama_10_gdp</a>),
-    et les montants par habitant les estimations de population de l'Insee. Les dernières années peuvent être révisées.
+    et les montants par habitant les estimations de population de l'Insee. Les dernières années peuvent être révisées : la plus récente ({y}) repose sur le compte provisoire de l'Insee, même quand Eurostat ne la signale pas comme provisoire.
   </p>
   <p>
     <strong>Impôt sur le revenu.</strong> La répartition par groupe vient de la DGFiP

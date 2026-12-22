@@ -42,8 +42,10 @@ export function irCsg(sheets) {
     return r;
   };
   const series = [["ir", line(/^Impôt sur le revenu des personnes physiques/)], ["csg", line(/^Contribution sociale généralisée/)], ["crds", line(/^Contribution au remboursement de la dette sociale/)]];
-  const out = series.flatMap(([k, r]) => years.filter(([, i]) => r[i] != null && r[i] !== "").map(([y, i]) => [k, y, (+r[i]).toFixed(3).replace(/\.?0+$/, "")]));
-  return csv(["impot", "year", "milliards_eur"], out);
+  // La dernière année du tableau est un compte provisoire (status = p)
+  const derniere = years.at(-1)[0];
+  const out = series.flatMap(([k, r]) => years.filter(([, i]) => r[i] != null && r[i] !== "").map(([y, i]) => [k, y, (+r[i]).toFixed(3).replace(/\.?0+$/, ""), y === derniere ? "p" : ""]));
+  return csv(["impot", "year", "milliards_eur", "status"], out);
 }
 
 // Insee, comptes nationaux distribués : prélèvements par dixième de niveau de vie (figure 2a, euros par UC)

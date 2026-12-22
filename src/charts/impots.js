@@ -278,7 +278,7 @@ export const charts = [
       const d = pc.filter((r) => r.year === y);
       const color = (r) => (r.geo === "FR" ? ACCENT : r.geo === "EU27_2020" ? "var(--ink-2)" : MUTED);
       return {
-        marginLeft: 150,
+        marginLeft: 160,
         marginRight: 50,
         x: { label: null, axis: null, domain: [0, Math.max(55, ...d.map((r) => r.value))] },
         y: { label: null, domain: d.sort((a, b) => b.value - a.value).map((r) => r.pays) },
@@ -343,11 +343,11 @@ export const charts = [
         const svg = Plot.plot({
           width,
           height: 12 + rows.length * 28,
-          marginLeft: width < 600 ? 150 : 230,
-          marginRight: 70,
+          marginLeft: width < 600 ? Math.min(200, width * 0.57) : 230,
+          marginRight: width < 600 ? 62 : 70,
           marginTop: 4,
           marginBottom: 4,
-          style: { fontSize: "13px" },
+          style: { fontSize: width < 600 ? "11px" : "13px" },
           x: { axis: null, domain: [0, max] },
           y: { label: null, tickSize: 0, domain: rows.map((r) => r.nom), padding: 0.25 },
           marks: [
@@ -368,8 +368,10 @@ export const charts = [
     data: [STRUCTURE, PIB],
     source: SOURCE_PIB,
     notes: "Les sauts de 1997-1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez le graphique pour lire les valeurs d'une année.",
-    plot: ([structure, pib]) => {
+    plot: ([structure, pib], state, width = 800) => {
       const d = panneauxPib(structure, pib);
+      // Écran étroit : légende au-dessus plutôt qu'étiquettes en bout de ligne
+      const etroit = width < 600;
       const last = Math.max(...d.map((r) => r.year));
       const fin = d.filter((r) => r.year === last).sort((a, b) => a.value - b.value);
       // Étiquettes en bout de ligne, écartées pour ne pas se chevaucher
@@ -378,16 +380,16 @@ export const charts = [
       const max = Math.max(...d.map((r) => r.value));
       return {
         marginLeft: 44,
-        marginRight: 245,
-        height: 480,
+        marginRight: etroit ? 16 : 245,
+        height: etroit ? 420 : 480,
         y: { grid: true, label: "% du PIB", tickFormat: (v) => `${v} %`, domain: [0, Math.ceil(max + 0.5)] },
         x: { label: null, tickFormat: fmt.year },
-        color: { domain: PANNEAUX.map(([p]) => p), range: COULEURS_PANNEAUX },
+        color: { domain: PANNEAUX.map(([p]) => p), range: COULEURS_PANNEAUX, legend: etroit },
         marks: [
           Plot.ruleY([0]),
           Plot.lineY(d, { x: "year", y: "value", stroke: "panneau", strokeWidth: 2 }),
           Plot.dot(fin, { x: "year", y: "value", fill: "panneau", r: 3 }),
-          Plot.text(fin, { x: "year", y: "ly", text: (r) => `${COURT_PANNEAUX[r.panneau] ?? r.panneau} ${fmt.dec1(r.value)} %`, fill: "panneau", textAnchor: "start", dx: 8, fontSize: 12 }),
+          etroit ? null : Plot.text(fin, { x: "year", y: "ly", text: (r) => `${COURT_PANNEAUX[r.panneau] ?? r.panneau} ${fmt.dec1(r.value)} %`, fill: "panneau", textAnchor: "start", dx: 8, fontSize: 12 }),
           Plot.tip(d, Plot.pointer({ x: "year", y: "value", stroke: "panneau", title: (r) => `${r.panneau}\n${r.year} : ${fmt.pct(r.value)} du PIB` })),
         ],
       };
@@ -458,7 +460,7 @@ export const charts = [
       url: "https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu",
     },
     notes: "Barème seul : sans décote (qui réduit l'impôt des petits contribuables), ni réductions et crédits d'impôt, ni contribution sur les hauts revenus. Revenu imposable : pour un salarié, environ 90 % du salaire net déclaré, après l'abattement de 10 % pour frais. Pour un couple, le revenu est divisé en deux parts : les mêmes taux s'appliquent à la moitié du revenu.",
-    plot: (guide) => {
+    plot: (guide, state, width = 800) => {
       const b = bareme(guide);
       const max = 250000;
       const xs = Array.from({ length: max / 500 + 1 }, (_, i) => i * 500);
@@ -469,7 +471,7 @@ export const charts = [
         marginRight: 110,
         height: 380,
         y: { grid: true, label: null, tickFormat: (v) => `${v} %`, domain: [0, 50] },
-        x: { label: null, tickFormat: (v) => `${fmt.int(v)} €`, ticks: 6 },
+        x: { label: null, tickFormat: (v) => `${fmt.int(v)} €`, ticks: width < 600 ? 3 : 6 },
         marks: [
           Plot.ruleY([0]),
           Plot.lineY(marg, { x: "x", y: "v", stroke: "var(--ink-2)", strokeWidth: 1.5, curve: "step-after" }),
@@ -489,7 +491,7 @@ export const charts = [
       name: "Insee, comptes nationaux, principaux impôts par catégorie (tableau 3.217) ; PIB : Eurostat (nama_10_gdp), d'après l'Insee",
       url: "https://www.insee.fr/fr/statistiques/8988845",
     },
-    notes: "Impôt sur le revenu avant crédits d'impôt. La CSG a remplacé une partie des cotisations salariales en 1997-1998 puis en 2018, ce qui explique ses deux sauts.",
+    notes: "Dernière année : compte provisoire de l'Insee. Impôt sur le revenu avant crédits d'impôt. La CSG a remplacé une partie des cotisations salariales en 1997-1998 puis en 2018, ce qui explique ses deux sauts.",
     plot: ([ircsg, pib]) => {
       const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
       const years = [...new Set(ircsg.map((r) => r.year))].filter((y) => gdp.has(y));
@@ -566,7 +568,8 @@ export const charts = [
     },
     notes: "D1 : les 10 % de personnes au niveau de vie le plus faible ; D10 : les 10 % au niveau de vie le plus élevé. Revenu avant prélèvements : revenus d'activité et du patrimoine (y compris les bénéfices des entreprises non distribués), plus les prestations sociales en argent (retraites, allocations chômage, familiales, logement, minima sociaux). Les services publics gratuits (santé, éducation) n'y sont pas comptés. Les impôts indirects (TVA, taxes sur l'énergie, impôts sur la production) sont attribués aux ménages qui les supportent en fin de compte.",
     controls: [{ key: "unite", options: [["pct", "% du revenu"], ["euros", "€ par unité de consommation"]] }],
-    plot: (rows, state) => {
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 500;
       const deciles = rows.filter((r) => r.dixieme !== "ensemble");
       // Dénominateur : revenu primaire élargi + prestations sociales monétaires (retraites comprises)
       const val = (poste) => new Map(deciles.filter((r) => r.poste === poste).map((r) => [r.dixieme, r.valeur]));
@@ -578,16 +581,18 @@ export const charts = [
       const k = state.unite;
       const totaux = [...revenu.keys()].map((dx) => ({ dixieme: dx, t: d.filter((r) => r.dixieme === dx).reduce((a, r) => a + r[k], 0) }));
       const f = k === "pct" ? (v) => `${fmt.int(v)} %` : (v) => `${fmt.int(v)} €`;
+      // Écran étroit : étiquettes sans unité (et en milliers d'euros), l'unité est sur l'axe
+      const fe = k === "pct" ? (v) => fmt.int(v) : (v) => fmt.int(v / 1000);
       return {
         marginLeft: 56,
         marginTop: 34,
         height: 420,
         x: { label: null, domain: [...revenu.keys()], padding: 0.25 },
-        y: { grid: true, label: k === "pct" ? "% du revenu avant prélèvements" : "€ par unité de consommation", tickFormat: f },
+        y: { grid: true, label: k === "pct" ? "% du revenu avant prélèvements" : etroit ? "Milliers d'€ par unité de consommation" : "€ par unité de consommation", tickFormat: etroit ? fe : f },
         color: { domain: POSTES_DECILES.map(([, n]) => n), range: ["#c98a1e", "#3f6fc9", "#2f8f80"], legend: true },
         marks: [
           Plot.barY(d, { x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n) }),
-          Plot.text(totaux, { x: "dixieme", y: "t", text: (r) => f(r.t), dy: -8, fontWeight: 600 }),
+          Plot.text(totaux, { x: "dixieme", y: "t", text: (r) => (etroit ? fe(r.t) : f(r.t)), dy: -8, fontWeight: 600, fontSize: etroit ? 10 : 12 }),
           Plot.ruleY([0]),
           Plot.tip(d, Plot.pointer(Plot.stackY({ x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n), title: (r) => `${r.dixieme} · ${r.nom}\n${fmt.int(r.euros)} € par unité de consommation\n${fmt.pct(r.pct)} du revenu avant prélèvements` }))),
         ],

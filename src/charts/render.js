@@ -54,7 +54,7 @@ function draw(el, chart, rows, state) {
     target.replaceChildren(chart.render(rows, { width, state }));
     return;
   }
-  const spec = chart.plot(rows, state);
+  const spec = chart.plot(rows, state, width);
   target.classList.toggle("chart-grid", Array.isArray(spec));
   target.replaceChildren(...plotNode(chart, spec, width));
 }
