@@ -296,6 +296,9 @@ const toc = [
     .guide-sources { font-size: 0.85rem; color: var(--ink-2); }
     :global(.bars-group-head) { font-size: 0.9rem; margin: 0.9rem 0 0.2rem; color: var(--ink-2); }
     :global(.bars-group-head strong) { color: var(--ink); }
+    /* L'infobulle d'une famille passe au-dessus du titre de la famille suivante */
+    :global(.bars-by-group svg) { position: relative; overflow: visible; }
+    :global(.bars-by-group svg:hover) { z-index: 2; }
   </style>
 
   <h2 id="evolution"><span class="num">3</span>Comment la structure a évolué</h2>

@@ -293,9 +293,9 @@ export const charts = [
     id: "impots-categories",
     title: "D'où viennent les prélèvements obligatoires ?",
     subtitle: "Prélèvements obligatoires par catégorie, regroupés par grande famille, dernière année disponible.",
-    data: [STRUCTURE, POPULATION],
+    data: [STRUCTURE, POPULATION, IR_CSG],
     source: {
-      name: "Eurostat, principaux agrégats fiscaux des administrations publiques (gov_10a_taxag), d'après l'Insee ; Insee, estimations de population (par habitant)",
+      name: "Eurostat, principaux agrégats fiscaux des administrations publiques (gov_10a_taxag), d'après l'Insee ; Insee, estimations de population (par habitant) et principaux impôts par catégorie (détail au survol)",
       url: URL_TAXAG,
     },
     notes: "Catégories du système européen de comptes (SEC 2010). La CSG et la CRDS y sont des impôts sur le revenu, pas des cotisations sociales. Les montants non recouvrables, déduits du total, ne sont pas représentés. Par habitant : population moyenne de l'année.",
@@ -303,8 +303,17 @@ export const charts = [
       { key: "vue", options: [["barres", "Graphique"], ["tableau", "Tableau"]] },
       { key: "unite", options: [["md", "Md€"], ["hab", "€ par habitant"]] },
     ],
-    render: ([structure, pop], { width, state }) => {
+    render: ([structure, pop, ircsg], { width, state }) => {
       const y = Math.max(...structure.map((r) => r.year));
+      // Détail au survol : principaux impôts d'une catégorie (Insee), le reste en « autres »
+      const DETAIL = { "revenu-menages": [["ir", "Impôt sur le revenu"], ["csg", "CSG"], ["crds", "CRDS"]] };
+      const detail = (r) => {
+        const parts = (DETAIL[r.categorie] ?? []).map(([k, nom]) => [nom, (ircsg.find((x) => x.impot === k && x.year === y)?.milliards_eur ?? NaN) * 1000]);
+        if (!parts.length || parts.some(([, v]) => !Number.isFinite(v))) return [];
+        const reste = r.value - parts.reduce((a, [, v]) => a + v, 0);
+        if (reste > 500) parts.push(["Autres", reste]);
+        return parts;
+      };
       const p0 = pop.find((r) => r.year === y)?.population_1er_janvier;
       const p1 = pop.find((r) => r.year === y + 1)?.population_1er_janvier ?? p0;
       const population = (p0 + p1) / 2;
@@ -335,7 +344,7 @@ export const charts = [
       const wrap = el("div", "bars-by-group");
       for (const g of groupes) {
         const rows = d.filter((r) => r.groupe === g).sort((a, b) => b.value - a.value)
-          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie] }));
+          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie], detail: detail(r).map(([nom, v]) => `  ${nom} : ${format(conv(v))}`) }));
         const head = el("div", "bars-group-head");
         const sw = el("i", "tm-swatch");
         sw.style.background = COULEURS[g];
@@ -353,7 +362,7 @@ export const charts = [
           marks: [
             Plot.barX(rows, { y: "nom", x: "v", fill: COULEURS[g] }),
             Plot.text(rows, { y: "nom", x: "v", text: (r) => format(r.v), dx: 4, textAnchor: "start" }),
-            Plot.tip(rows, Plot.pointerY({ y: "nom", x: "v", title: (r) => `${r.complet}\n${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements` })),
+            Plot.tip(rows, Plot.pointerY({ y: "nom", x: "v", title: (r) => [`${r.complet}`, `${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements`, ...(r.detail.length ? ["dont :", ...r.detail] : [])].join("\n") })),
           ],
         });
         wrap.append(head, svg);
