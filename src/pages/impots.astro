@@ -53,7 +53,9 @@ const groupesTries = Object.keys(GROUPES).sort((a, b) => groupe(b) - groupe(a));
 const premierGroupe = groupesTries[0];
 const cotisations = groupe("cotisations");
 const csgEtIr = cat("revenu-menages");
-const tvaPlusGrosseTaxe = cat("tva") > cat("revenu-menages") ? "le premier impôt" : "l'un des premiers impôts";
+const ircsgYs = readCsv("/data/impots/ir-csg.csv").filter((r) => r.year === ys);
+const plusGrosAutre = Math.max(ircsgYs.find((r) => r.impot === "ir").milliards_eur, ircsgYs.find((r) => r.impot === "csg").milliards_eur) * 1000;
+const tvaPlusGrosseTaxe = cat("tva") > plusGrosAutre ? "le premier impôt" : "l'un des premiers impôts";
 
 // Guide des principaux prélèvements : taux légaux (guide-taux.csv, relevés sur les sites officiels)
 const guideTaux = readCsv("/data/impots/guide-taux.csv");
@@ -74,7 +76,7 @@ const employeurs = delta(0), revenusMenages = delta(1), salaries = delta(3);
 const yp0 = parPanneau[0].year;
 const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
 const p1 = (x) => `${fmt.dec1(x)} %`;
-// Bascule cotisations salariales → CSG en 1998
+// Bascule cotisations salariales → CSG (1997-1998) : variation 1997 → 1998
 const bascule = { cot: cat("cotisations-salaries", 1997) - cat("cotisations-salaries", 1998), rev: cat("revenu-menages", 1998) - cat("revenu-menages", 1997) };
 // Autres impôts courants (taxe d'habitation, ISF puis IFI) : du maximum à la dernière année
 const autres = structure.filter((r) => r.categorie === "autres-revenus-patrimoine");
@@ -128,7 +130,7 @@ const vingt = readCsv("/data/impots/vingtiemes-menages.csv");
 const vv = (poste, g) => vingt.find((r) => r.poste === poste && r.vingtieme === g).milliards_eur;
 const tauxV = (k) => (100 * vv("prelevements", `V${k}`)) / (vv("revenu_primaire_elargi", `V${k}`) + vv("prestations_monetaires", `V${k}`));
 const irRows = readCsv("/data/impots/ir-deciles.csv");
-const tauxIrRang = (k) => 100 * irRows.find((r) => String(r.rang) === k).taux_moyen_apres_rici;
+const tauxIrRang = (k) => { const r = irRows.find((x) => String(x.rang) === k); return (100 * r.ir_net_moyen_par_part_k) / r.rfr_moyen_par_part_k; };
 const ipp = readCsv("/data/impots/ipp-hauts-revenus.csv");
 const ippTop01 = ipp.find((r) => r.groupe === "top01"), ippTop = ipp.find((r) => r.groupe === "top00002");
 
@@ -228,7 +230,7 @@ const toc = [
       <p><strong>Comment c'est calculé :</strong> un pourcentage du salaire brut, différent selon ce qu'il finance (retraite,
         maladie, chômage, famille…). Certaines cotisations ne portent que sur la partie du salaire située sous un plafond.
         Les cotisations des employeurs sont fortement allégées sur les salaires proches du Smic. À la différence des impôts,
-        les cotisations ouvrent des droits : pension de retraite, indemnités chômage.</p>
+        les cotisations de retraite et de chômage ouvrent des droits individuels (pension, indemnités) ; celles qui financent la maladie ou la famille, beaucoup moins.</p>
     </section>
     <section>
       <h4>CSG et CRDS <span>comprises dans les {md(csgEtIr)} d'impôts sur le revenu des ménages</span></h4>
@@ -286,8 +288,8 @@ const toc = [
     Depuis {yp0}, les impôts sur le revenu des ménages ont gagné {pts(revenusMenages.d)} de PIB
     ({p1(revenusMenages.from)} → {p1(revenusMenages.to)}), tandis que les cotisations des salariés et des indépendants
     {salaries.d < 0 ? "ont reculé" : "ont progressé"} de {pts(salaries.d)} ({p1(salaries.from)} → {p1(salaries.to)}).
-    Une bonne partie de ce mouvement est une bascule : en 1998, une partie des cotisations salariales a été remplacée par
-    de la CSG, qui porte aussi sur les revenus du patrimoine et les pensions. Cette année-là, les cotisations des salariés
+    Une bonne partie de ce mouvement est une bascule : en 1997 puis surtout en 1998, une partie des cotisations salariales a été remplacée par
+    de la CSG, qui porte aussi sur les revenus du patrimoine et les pensions. En 1998, les cotisations des salariés
     ont baissé de {md(bascule.cot)} et les impôts sur le revenu des ménages ont augmenté de {md(bascule.rev)}.
     La même opération a été répétée en 2018.
   </p>
@@ -312,7 +314,7 @@ const toc = [
     {pctInt(haut1.partRevenu)} des revenus et paient {pctInt(haut1.partImpot)} de l'impôt. À l'autre bout, les 50 % de foyers
     aux revenus les plus faibles (moins de {keur(bas50.plafond)} par part) reçoivent {pctInt(bas50.partRevenu)} des revenus ; leur
     impôt net est {bas50.partImpot < 0 ? "légèrement négatif, car leurs crédits d'impôt dépassent l'impôt dû" : `de ${pctInt(bas50.partImpot)} du total`}.
-    Cette concentration ne porte que sur l'impôt sur le revenu : la CSG, qui rapporte davantage, est proportionnelle aux revenus.
+    Cette concentration ne porte que sur l'impôt sur le revenu : la CSG, qui rapporte davantage, est à peu près proportionnelle aux revenus.
   </p>
   <Chart id="impots-ir-repartition" />
 
@@ -335,7 +337,7 @@ const toc = [
 
   <h3 id="haut-distribution"><span class="num">4.4</span>Tout en haut de l'échelle</h3>
   <p>
-    Aucune source publique ne suit tous les impôts jusqu'aux plus hauts revenus ; il faut en combiner trois, qui ne
+    Aucune statistique publique ne suit tous les impôts jusqu'aux plus hauts revenus ; il faut combiner trois sources, qui ne
     mesurent pas la même chose. Selon l'Insee, qui compte tous les prélèvements, le taux est de {pctInt(tauxV(17))}
     pour les personnes situées entre 80 % et 85 % de l'échelle des niveaux de vie, {pctInt(tauxV(19))} entre 90 % et 95 %,
     et {pctInt(tauxV(20))} pour les 5 % les plus aisés, le niveau le plus fin qu'elle publie. Pour l'impôt sur le revenu seul, la DGFiP descend jusqu'au millième :
@@ -344,11 +346,12 @@ const toc = [
     capital, plus importants à ce niveau, sont souvent taxés à taux forfaitaire.
   </p>
   <p>
-    Au-delà, seule une étude de l'Institut des politiques publiques (IPP), sur les revenus de {ippTop01.annee_revenus}, mesure l'ensemble
+    Au-delà, une étude de l'Institut des politiques publiques (IPP), sur les revenus de {ippTop01.annee_revenus}, mesure l'ensemble
     des impôts directs, y compris l'impôt sur les sociétés payé par les entreprises que ces foyers contrôlent. Le taux global
     atteint {ippTop01.taux_global_pct} % pour les 0,1 % les plus aisés, puis redescend à {ippTop.taux_global_pct} % pour les 0,0002 %
     les plus aisés ({fmt.int(ippTop.nb_foyers)} foyers). Leurs revenus restent pour l'essentiel dans leurs sociétés, où ils sont soumis à l'impôt
-    sur les sociétés, moins élevé que l'imposition des revenus personnels.
+    sur les sociétés, moins élevé que l'imposition des revenus personnels. Ces chiffres datent d'avant le prélèvement forfaitaire
+    unique sur les revenus du capital et le remplacement de l'ISF par l'IFI (2018) : ils décrivent un système fiscal un peu différent.
   </p>
   <Chart id="impots-haut-distribution" />
 
@@ -356,15 +359,17 @@ const toc = [
   <p>
     En comptant tous les prélèvements (impôts directs, impôts indirects comme la TVA, cotisations sociales) et en les
     rapportant au revenu avant prélèvements (revenus d'activité et du patrimoine, plus pensions et allocations), les 10 %
-    de personnes les plus modestes paient {pctInt(d1)} de leur revenu en {yd}, celles du milieu de la distribution
-    (5<sup>e</sup> dixième) {pctInt(d5)} et les 10 % les plus aisées {pctInt(d10)}. En euros, un ménage du dernier dixième
-    paie {fmt.int(ratioEuros)} fois plus qu'un ménage du premier.
+    de personnes les plus modestes supportent {pctInt(d1)} de leur revenu en {yd}, celles du milieu de la distribution
+    (5<sup>e</sup> dixième) {pctInt(d5)} et les 10 % les plus aisées {pctInt(d10)}. En euros par unité de consommation, le dernier dixième
+    supporte {fmt.int(ratioEuros)} fois plus de prélèvements que le premier.
   </p>
   <p>
     Selon le dixième, le taux global va de {pctInt(Math.min(...tauxTous))} à {pctInt(Math.max(...tauxTous))}, mais sa composition change. Les impôts directs pèsent {pctInt(dirD1)} du revenu
     des 10 % les plus modestes et {pctInt(dirD10)} de celui des 10 % les plus aisés. Les impôts indirects suivent le chemin
     inverse, {pctInt(indD1)} pour le premier dixième et {pctInt(indD10)} pour le dernier, car les ménages modestes
-    consomment une plus grande partie de leurs ressources.
+    consomment une plus grande partie de leurs ressources. Le premier dixième est aussi un groupe hétérogène (étudiants aidés
+    par leur famille, personnes qui puisent dans leur épargne, indépendants ayant eu une mauvaise année) dont la consommation
+    dépasse souvent le revenu mesuré, ce qui explique que son taux soit plus élevé que celui du deuxième dixième.
   </p>
   <Chart id="impots-deciles" />
 
@@ -421,7 +426,10 @@ const toc = [
   <p>
     <strong>Ménages par niveau de vie.</strong> Les prélèvements par dixième viennent des comptes nationaux distribués de l'Insee
     (<a href="https://www.insee.fr/fr/statistiques/8974371">Insee Analyses n° 118</a>, année {yd}), qui répartissent l'ensemble du
-    revenu national entre les ménages. Les prélèvements y sont rapportés au revenu primaire élargi augmenté des prestations
+    revenu national entre les ménages. Le revenu primaire élargi est un revenu de comptabilité nationale : il comprend les cotisations des employeurs et la part
+    des bénéfices des entreprises non distribuée, et diffère donc du revenu « brut » des enquêtes auprès des ménages. Nous rapportons
+    les prélèvements, qui comprennent aussi ceux que les ménages supportent indirectement (cotisations employeurs, impôts de
+    production), à ce revenu augmenté des prestations
     sociales en argent : rapportés au seul revenu primaire, ils dépasseraient 100 % pour les plus modestes, dont la
     consommation est en grande partie financée par les prestations. Les dixièmes sont des dixièmes de personnes classées par niveau de vie (revenu disponible
     par unité de consommation), et non de foyers fiscaux comme à la section 4.

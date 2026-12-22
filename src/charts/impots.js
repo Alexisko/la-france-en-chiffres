@@ -367,7 +367,7 @@ export const charts = [
     subtitle: "Prélèvements obligatoires par catégorie, en pourcentage du PIB.",
     data: [STRUCTURE, PIB],
     source: SOURCE_PIB,
-    notes: "Les sauts de 1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez le graphique pour lire les valeurs d'une année.",
+    notes: "Les sauts de 1997-1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez le graphique pour lire les valeurs d'une année.",
     plot: ([structure, pib]) => {
       const d = panneauxPib(structure, pib);
       const last = Math.max(...d.map((r) => r.year));
@@ -378,7 +378,7 @@ export const charts = [
       const max = Math.max(...d.map((r) => r.value));
       return {
         marginLeft: 44,
-        marginRight: 215,
+        marginRight: 245,
         height: 480,
         y: { grid: true, label: "% du PIB", tickFormat: (v) => `${v} %`, domain: [0, Math.ceil(max + 0.5)] },
         x: { label: null, tickFormat: fmt.year },
@@ -500,8 +500,8 @@ export const charts = [
       ];
       const fin = d.filter((r) => r.year === years.at(-1));
       return {
-        marginLeft: 44,
-        marginRight: 150,
+        marginLeft: 52,
+        marginRight: 185,
         y: { grid: true, label: "% du PIB", tickFormat: (x) => `${x} %`, domain: [0, 7] },
         x: { label: null, tickFormat: fmt.year },
         color: { domain: ["Impôt sur le revenu", "CSG et CRDS"], range: [ACCENT, "#2f8f80"] },
@@ -532,13 +532,13 @@ export const charts = [
         top: k === 20,
       }));
       const nomsDgfip = { 10: "10 %", top1: "1 %", top01: "0,1 %" };
-      const dgfip = ["10", "top1", "top01"].map((k) => ({ g: nomsDgfip[k], t: 100 * irdec.find((r) => String(r.rang) === k).taux_moyen_apres_rici, top: k === "top01" }));
+      const dgfip = ["10", "top1", "top01"].map((k) => { const r = irdec.find((x) => String(x.rang) === k); return { g: nomsDgfip[k], t: (100 * r.ir_net_moyen_par_part_k) / r.rfr_moyen_par_part_k, top: k === "top01" }; });
       const ippRows = ipp.map((r) => ({ g: `${String(r.part_foyers_pct).replace(".", ",")} %`, t: r.taux_global_pct, top: r.groupe === "top00002" }));
       const annee = (rows, k) => rows[0][k];
       const panneau = (caption, d) => ({
         caption,
         height: 300,
-        marginLeft: 40,
+        marginLeft: 50,
         marginBottom: 30,
         x: { label: null, domain: d.map((r) => r.g), padding: 0.3 },
         y: { grid: true, label: null, domain: [0, 60], tickFormat: (x) => `${x} %` },
@@ -558,7 +558,7 @@ export const charts = [
   {
     id: "impots-deciles",
     title: "Combien paient les ménages, selon leur niveau de vie",
-    subtitle: "Prélèvements payés par les ménages, par dixième de niveau de vie, en pourcentage de leur revenu avant prélèvements (revenus d'activité et du patrimoine, plus pensions et allocations).",
+    subtitle: "Prélèvements supportés par les ménages, par dixième de niveau de vie. Revenu avant prélèvements : revenus d'activité et du patrimoine, plus pensions et allocations.",
     data: DECILES,
     source: {
       name: "Insee, comptes nationaux distribués (Insee Analyses n° 118)",
@@ -607,8 +607,8 @@ export const charts = [
       const last = Math.max(...d.map((r) => r.year));
       const labels = d.filter((r) => r.year === last && r.sector !== "S212");
       return {
-        marginLeft: 44,
-        marginRight: 150,
+        marginLeft: 52,
+        marginRight: 245,
         y: { grid: true, label: null, tickFormat: (v) => `${v} %`, domain: [0, 100] },
         x: { label: null, tickFormat: fmt.year },
         color: { domain: order.map((s) => ADMINISTRATIONS_NOMS[s]), range: order.map((s) => COULEURS_ADM[s]) },
