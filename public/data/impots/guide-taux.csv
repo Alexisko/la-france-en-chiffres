@@ -8,6 +8,8 @@ csg,pensions_taux_normal,8.3,pct,2026-12-01,https://www.service-public.gouv.fr/p
 csg,patrimoine,10.6,pct,2026-06-30,https://www.service-public.gouv.fr/particuliers/vosdroits/F2329
 crds,tous_revenus,0.5,pct,2026-12-01,https://www.service-public.gouv.fr/particuliers/vosdroits/F2971
 ir,seuil_tranche_11,11600,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
+ir,seuil_tranche_30,29579,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
+ir,seuil_tranche_41,84577,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
 ir,seuil_tranche_45,181917,eur,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
 ir,taux_tranches,0;11;30;41;45,pct,2026-02-27,https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu
 is,taux_normal,25,pct,2026-04-22,https://www.economie.gouv.fr/entreprises/gerer-sa-fiscalite-et-ses-impots/limpot-sur-les-benefices-ir-et/limpot-sur-les-societes-comment-ca-marche

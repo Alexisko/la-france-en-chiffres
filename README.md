@@ -26,7 +26,7 @@ Les CSV sont versionnés : le site se construit sans accès réseau.
 
 ```sh
 npm run data:depenses-publiques   # Eurostat gov_10a_main, gov_10a_exp, nama_10_gdp → public/data/depenses-publiques/
-npm run data:impots               # Eurostat gov_10a_taxag → public/data/impots/ (utilise le PIB de depenses-publiques)
+npm run data:impots               # Eurostat gov_10a_taxag, DGFiP (IR par dixième), Insee (tableau 3.217, comptes distribués) → public/data/impots/
 ```
 
 ## Organisation

@@ -8,7 +8,7 @@
 // Sorties (dossier public/data/impots/) :
 //   prelevements-totaux.csv  prélèvements obligatoires (impôts et cotisations sociales obligatoires) :
 //                            France en Md€ et % du PIB depuis 1995, et % du PIB des pays comparés
-//                            pour la dernière année. colonnes : geo,unit,year,value,status
+//                            depuis 1995. colonnes : geo,unit,year,value,status
 //   structure.csv            prélèvements de la France par catégorie, en millions d'euros, depuis 1995
 //                            colonnes : groupe,categorie,year,value,status
 //                            (groupe « ajustement » : montants non recouvrés, en négatif)
@@ -84,7 +84,7 @@ await mkdir(DIR, { recursive: true });
 
 const TAX = { sector: "S13_S212", sinceTimePeriod: SINCE };
 
-// 1. Total des prélèvements obligatoires : France, et pays comparés la dernière année
+// 1. Total des prélèvements obligatoires : France, et pays comparés (série complète)
 const totFr = (await get("gov_10a_taxag", { ...TAX, geo: "FR", na_item: PO, unit: ["MIO_EUR", "PC_GDP"] }))
   .map((r) => ({ geo: "FR", unit: r.unit, year: r.time, value: r.value, status: r.status }))
   .sort((a, b) => a.unit.localeCompare(b.unit) || byYear(a, b));
@@ -92,8 +92,8 @@ const lastYear = Math.max(...totFr.map((r) => r.year));
 const compare = [];
 for (const geo of COMPARE) {
   try {
-    const r = await get("gov_10a_taxag", { ...TAX, geo, na_item: PO, unit: "PC_GDP", sinceTimePeriod: lastYear });
-    compare.push(...r.filter((x) => x.time === lastYear).map((x) => ({ geo, unit: x.unit, year: x.time, value: x.value, status: x.status })));
+    const r = await get("gov_10a_taxag", { ...TAX, geo, na_item: PO, unit: "PC_GDP" });
+    compare.push(...r.map((x) => ({ geo, unit: x.unit, year: x.time, value: x.value, status: x.status })).sort(byYear));
   } catch (e) {
     console.warn(`  ${geo} ignoré : ${e.message}`);
   }

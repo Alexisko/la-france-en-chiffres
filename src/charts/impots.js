@@ -10,6 +10,10 @@ const TOTAUX = "/data/impots/prelevements-totaux.csv";
 const STRUCTURE = "/data/impots/structure.csv";
 const ADMINISTRATIONS = "/data/impots/administrations.csv";
 const PIB = "/data/depenses-publiques/pib.csv";
+const IR_DECILES = "/data/impots/ir-deciles.csv";
+const IR_CSG = "/data/impots/ir-csg.csv";
+const DECILES = "/data/impots/deciles-menages.csv";
+const GUIDE = "/data/impots/guide-taux.csv";
 const POPULATION = "/data/population/population-france.csv";
 const URL_TAXAG = "https://ec.europa.eu/eurostat/databrowser/view/gov_10a_taxag/default/table";
 const SOURCE = {
@@ -133,6 +137,57 @@ export function partsAdministrations(adm) {
   return adm.map((r) => ({ ...r, nom: ADMINISTRATIONS_NOMS[r.sector], part: (100 * r.value) / tot.get(r.year) }));
 }
 
+// Répartition de l'impôt sur le revenu (DGFiP, dixièmes de revenu fiscal de référence par part)
+export const GROUPES_IR = [
+  { id: "bas50", nom: "Les 50 % aux revenus les plus faibles", court: "50 % les plus modestes", rangs: [1, 2, 3, 4, 5] },
+  { id: "milieu40", nom: "Les 40 % suivants", court: "40 % suivants", rangs: [6, 7, 8, 9] },
+  { id: "haut10", nom: "Les 10 % aux revenus les plus élevés", court: "10 % les plus aisés", rangs: [10] },
+  { id: "haut1", nom: "dont les 1 % aux revenus les plus élevés", court: "dont 1 % les plus aisés", rangs: ["top1"] },
+];
+export function groupesIR(rows) {
+  const nb = rows.find((r) => r.rang === "nb_foyers_millions").borne_inf_k * 1e6;
+  const ligne = (rang) => rows.find((r) => String(r.rang) === String(rang));
+  const foyers = (rang) => (rang === "top1" ? nb / 100 : nb / 10);
+  const somme = (rangs, f) => rangs.reduce((a, k) => a + foyers(k) * f(ligne(k)), 0);
+  const deciles = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const rfrTotal = somme(deciles, (r) => r.parts_moyen * r.rfr_moyen_par_part_k);
+  const irTotal = somme(deciles, (r) => r.parts_moyen * r.ir_net_moyen_par_part_k);
+  return {
+    year: rows[0].year,
+    foyers: nb,
+    groupes: GROUPES_IR.map((g) => {
+      const rfr = somme(g.rangs, (r) => r.parts_moyen * r.rfr_moyen_par_part_k);
+      const ir = somme(g.rangs, (r) => r.parts_moyen * r.ir_net_moyen_par_part_k);
+      return {
+        ...g,
+        foyers: g.rangs.reduce((a, k) => a + foyers(k), 0),
+        // Revenu par part à partir duquel on entre dans le groupe (milliers d'euros)
+        seuil: g.id === "bas50" ? null : ligne(g.rangs[0]).borne_inf_k,
+        plafond: g.id === "bas50" ? ligne(6).borne_inf_k : null,
+        partRevenu: (100 * rfr) / rfrTotal,
+        partImpot: (100 * ir) / irTotal,
+        tauxMoyen: (100 * ir) / rfr,
+      };
+    }),
+  };
+}
+
+// Impôt au barème pour une part (hors décote, réductions et crédits d'impôt), d'après guide-taux.csv
+export function bareme(guide) {
+  const p = (k) => guide.find((r) => r.impot === "ir" && r.parametre === k).valeur;
+  const taux = String(p("taux_tranches")).split(";").map(Number);
+  const bornes = [0, p("seuil_tranche_11"), p("seuil_tranche_30"), p("seuil_tranche_41"), p("seuil_tranche_45")];
+  const impot = (x) => bornes.reduce((a, b, i) => a + (Math.max(0, Math.min(x, bornes[i + 1] ?? Infinity) - b) * taux[i]) / 100, 0);
+  const marginal = (x) => taux[bornes.findLastIndex((b) => x > b)] ?? 0;
+  return { taux, bornes, impot, marginal };
+}
+
+const POSTES_DECILES = [
+  ["production_consommation", "Impôts indirects (consommation et production)"],
+  ["revenus_patrimoine", "Impôts directs (revenus et patrimoine)"],
+  ["cotisations_sociales", "Cotisations sociales"],
+];
+
 const ACCENT = "var(--accent)";
 const MUTED = "var(--muted-mark)";
 
@@ -192,15 +247,33 @@ export const charts = [
   {
     id: "impots-europe",
     title: "La France parmi les pays européens",
-    subtitle: "Prélèvements obligatoires en pourcentage du PIB, dernière année disponible.",
+    subtitle: "Prélèvements obligatoires en pourcentage du PIB.",
     data: TOTAUX,
     source: SOURCE,
-    notes: "Le chiffre de l'Irlande est faible en partie parce que son PIB est gonflé par les multinationales qui y sont domiciliées. Les pays où la protection sociale passe davantage par des assurances privées ou des fonds de pension obligatoires gérés hors des administrations publiques ont mécaniquement des prélèvements plus faibles. Certaines valeurs sont provisoires.",
-    plot: (rows) => {
-      const y = Math.max(...rows.filter((r) => r.geo === "FR" && r.unit === "PC_GDP").map((r) => r.year));
-      const d = rows
-        .filter((r) => r.unit === "PC_GDP" && r.year === y)
-        .map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
+    notes: "Le chiffre de l'Irlande est faible en partie parce que son PIB est gonflé par les multinationales qui y sont domiciliées. Les pays où la protection sociale passe davantage par des assurances privées ou des fonds de pension obligatoires gérés hors des administrations publiques ont mécaniquement des prélèvements plus faibles. Certaines valeurs sont provisoires ; la Belgique présente une rupture de série en 2009.",
+    controls: [{ key: "vue", options: [["barres", "Dernière année"], ["evolution", "Évolution depuis 1995"]] }],
+    plot: (rows, state) => {
+      const pc = rows.filter((r) => r.unit === "PC_GDP").map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
+      const y = Math.max(...pc.filter((r) => r.geo === "FR").map((r) => r.year));
+      if (state.vue === "evolution") {
+        const autres = pc.filter((r) => r.geo !== "FR" && r.geo !== "EU27_2020");
+        const fr = pc.filter((r) => r.geo === "FR"), ue = pc.filter((r) => r.geo === "EU27_2020");
+        return {
+          marginLeft: 44,
+          marginRight: 120,
+          height: 440,
+          y: { grid: true, label: "% du PIB", tickFormat: (v) => `${v} %`, domain: [15, 55] },
+          x: { label: null, tickFormat: fmt.year },
+          marks: [
+            Plot.lineY(autres, { x: "year", y: "value", z: "geo", stroke: MUTED, strokeWidth: 1.2 }),
+            Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
+            Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
+            Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : "UE"} ${fmt.pct(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
+            Plot.tip(pc, Plot.pointer({ x: "year", y: "value", title: (r) => `${r.pays}\n${r.year} : ${fmt.pct(r.value)} du PIB${r.status === "p" ? " (provisoire)" : ""}` })),
+          ],
+        };
+      }
+      const d = pc.filter((r) => r.year === y);
       const color = (r) => (r.geo === "FR" ? ACCENT : r.geo === "EU27_2020" ? "var(--ink-2)" : MUTED);
       return {
         marginLeft: 150,
@@ -314,6 +387,163 @@ export const charts = [
           Plot.dot(fin, { x: "year", y: "value", fill: "panneau", r: 3 }),
           Plot.text(fin, { x: "year", y: "ly", text: (r) => `${COURT_PANNEAUX[r.panneau] ?? r.panneau} ${fmt.dec1(r.value)} %`, fill: "panneau", textAnchor: "start", dx: 8, fontSize: 12 }),
           Plot.tip(d, Plot.pointer({ x: "year", y: "value", stroke: "panneau", title: (r) => `${r.panneau}\n${r.year} : ${fmt.pct(r.value)} du PIB` })),
+        ],
+      };
+    },
+  },
+  {
+    id: "impots-ir-repartition",
+    title: "Qui paie l'impôt sur le revenu ?",
+    subtitle: "Part des revenus déclarés et part de l'impôt sur le revenu net, par groupe de foyers fiscaux classés selon leur revenu par part.",
+    data: IR_DECILES,
+    source: {
+      name: "DGFiP, impôt sur le revenu par dixième de revenu fiscal de référence par part",
+      url: "https://www.impots.gouv.fr/sites/default/files/media/9_statistiques/0_etudes_et_stats/1_statistiques/1_impots_particuliers/ir/nid_25518_ir_deciles_rfr_par_part.xlsx",
+    },
+    notes: "Revenus : revenu fiscal de référence (RFR). Impôt : impôt sur le revenu net des réductions et crédits d'impôt, y compris prélèvement forfaitaire et contribution sur les hauts revenus ; la CSG n'est pas comptée. La part de l'impôt des foyers les plus modestes est négative : ils reçoivent plus de crédits d'impôt (emploi à domicile, garde d'enfants…) qu'ils ne paient d'impôt.",
+    controls: [{ key: "vue", options: [["graphique", "Graphique"], ["tableau", "Tableau"]] }],
+    render: (rows, { width, state }) => {
+      const { year, groupes } = groupesIR(rows);
+      if (state.vue === "tableau") {
+        const t = el("table", "tm-table");
+        const head = el("tr");
+        for (const [h, num] of [["Groupe", false], ["Foyers", true], ["Revenu par part", true], ["Part des revenus", true], ["Part de l'impôt", true], ["Taux moyen", true]]) head.append(el("th", num ? "num" : null, h));
+        const thead = el("thead");
+        thead.append(head);
+        const body = el("tbody");
+        for (const g of groupes) {
+          const tr = el("tr");
+          const seuil = g.seuil != null ? `plus de ${fmt.int(g.seuil * 1000)} €` : `moins de ${fmt.int(g.plafond * 1000)} €`;
+          tr.append(el("td", g.id === "haut1" ? "sub" : null, g.nom), el("td", "num", `${fmt.dec1(g.foyers / 1e6)} M`), el("td", "num", seuil),
+            el("td", "num", fmt.pct(g.partRevenu)), el("td", "num", fmt.pct(g.partImpot)), el("td", "num", fmt.pct(g.tauxMoyen)));
+          body.append(tr);
+        }
+        t.append(thead, body);
+        const wrap = el("div");
+        wrap.append(t, el("p", "chart-loading", `Revenus de ${year}. Revenu par part : revenu fiscal de référence divisé par le nombre de parts du foyer (1 pour une personne seule, 2 pour un couple sans enfant).`));
+        return wrap;
+      }
+      const d = groupes.flatMap((g) => [
+        { groupe: g.court, mesure: "Part des revenus", v: g.partRevenu },
+        { groupe: g.court, mesure: "Part de l'impôt", v: g.partImpot },
+      ]);
+      return Plot.plot({
+        width,
+        height: 330,
+        marginLeft: width < 600 ? 150 : 190,
+        marginRight: 60,
+        style: { fontSize: "13px" },
+        fy: { label: null, domain: groupes.map((g) => g.court), tickSize: 0 },
+        y: { axis: null, domain: ["Part des revenus", "Part de l'impôt"] },
+        x: { axis: null, domain: [Math.min(0, ...d.map((r) => r.v)) - 2, Math.max(...d.map((r) => r.v)) + 8] },
+        color: { domain: ["Part des revenus", "Part de l'impôt"], range: [MUTED, ACCENT], legend: true },
+        marks: [
+          Plot.ruleX([0]),
+          Plot.barX(d, { fy: "groupe", y: "mesure", x: "v", fill: "mesure" }),
+          // Étiquette à droite de la barre, ou à droite de zéro pour une valeur négative
+          Plot.text(d, { fy: "groupe", y: "mesure", x: (r) => Math.max(0, r.v), text: (r) => fmt.pct(r.v), dx: 4, textAnchor: "start" }),
+        ],
+      });
+    },
+  },
+  {
+    id: "impots-ir-taux",
+    title: "Taux marginal et taux moyen de l'impôt sur le revenu",
+    subtitle: "Pour une personne seule, selon son revenu imposable annuel, d'après le barème appliqué aux revenus de l'année dernière.",
+    data: GUIDE,
+    source: {
+      name: "Calcul La France en chiffres d'après le barème de l'impôt sur le revenu (economie.gouv.fr)",
+      url: "https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mon-impot-sur-le-revenu/comment-calculer-votre-impot-dapres-le-bareme-de-limpot-sur-le-revenu",
+    },
+    notes: "Barème seul : sans décote (qui réduit l'impôt des petits contribuables), ni réductions et crédits d'impôt, ni contribution sur les hauts revenus. Revenu imposable : pour un salarié, environ 90 % du salaire net déclaré, après l'abattement de 10 % pour frais. Pour un couple, le revenu est divisé en deux parts : les mêmes taux s'appliquent à la moitié du revenu.",
+    plot: (guide) => {
+      const b = bareme(guide);
+      const max = 250000;
+      const xs = Array.from({ length: max / 500 + 1 }, (_, i) => i * 500);
+      const moyen = xs.map((x) => ({ x, v: x === 0 ? 0 : (100 * b.impot(x)) / x }));
+      const marg = xs.map((x) => ({ x, v: b.marginal(x) }));
+      return {
+        marginLeft: 44,
+        marginRight: 110,
+        height: 380,
+        y: { grid: true, label: null, tickFormat: (v) => `${v} %`, domain: [0, 50] },
+        x: { label: null, tickFormat: (v) => `${fmt.int(v)} €`, ticks: 6 },
+        marks: [
+          Plot.ruleY([0]),
+          Plot.lineY(marg, { x: "x", y: "v", stroke: "var(--ink-2)", strokeWidth: 1.5, curve: "step-after" }),
+          Plot.lineY(moyen, { x: "x", y: "v", stroke: ACCENT, strokeWidth: 2.5 }),
+          Plot.text([marg.at(-1), moyen.at(-1)], { x: "x", y: "v", text: (r, i) => (i === 0 ? "Taux marginal" : "Taux moyen"), textAnchor: "start", dx: 6, fill: (r, i) => (i === 0 ? "var(--ink-2)" : ACCENT), fontWeight: 600 }),
+          Plot.tip(moyen, Plot.pointerX({ x: "x", y: "v", title: (r) => `Revenu imposable : ${fmt.int(r.x)} €\nImpôt : ${fmt.int(b.impot(r.x))} €\nTaux moyen : ${fmt.pct(r.v)}\nTaux marginal : ${fmt.pct(b.marginal(r.x))}` })),
+        ],
+      };
+    },
+  },
+  {
+    id: "impots-ir-evolution",
+    title: "L'impôt sur le revenu et la CSG depuis 1995",
+    subtitle: "Recettes en pourcentage du PIB.",
+    data: [IR_CSG, PIB],
+    source: {
+      name: "Insee, comptes nationaux, principaux impôts par catégorie (tableau 3.217) ; PIB : Eurostat (nama_10_gdp), d'après l'Insee",
+      url: "https://www.insee.fr/fr/statistiques/8988845",
+    },
+    notes: "Impôt sur le revenu avant crédits d'impôt. La CSG a remplacé une partie des cotisations salariales en 1997-1998 puis en 2018, ce qui explique ses deux sauts.",
+    plot: ([ircsg, pib]) => {
+      const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
+      const years = [...new Set(ircsg.map((r) => r.year))].filter((y) => gdp.has(y));
+      const v = (k, y) => ircsg.filter((r) => r.year === y && k.includes(r.impot)).reduce((a, r) => a + r.milliards_eur, 0);
+      const d = [
+        ...years.map((y) => ({ serie: "Impôt sur le revenu", year: y, v: (100 * v(["ir"], y)) / gdp.get(y), md: v(["ir"], y) })),
+        ...years.map((y) => ({ serie: "CSG et CRDS", year: y, v: (100 * v(["csg", "crds"], y)) / gdp.get(y), md: v(["csg", "crds"], y) })),
+      ];
+      const fin = d.filter((r) => r.year === years.at(-1));
+      return {
+        marginLeft: 44,
+        marginRight: 150,
+        y: { grid: true, label: "% du PIB", tickFormat: (x) => `${x} %`, domain: [0, 7] },
+        x: { label: null, tickFormat: fmt.year },
+        color: { domain: ["Impôt sur le revenu", "CSG et CRDS"], range: [ACCENT, "#2f8f80"] },
+        marks: [
+          Plot.ruleY([0]),
+          Plot.lineY(d, { x: "year", y: "v", stroke: "serie", strokeWidth: 2.5 }),
+          Plot.text(fin, { x: "year", y: "v", text: (r) => `${r.serie} ${fmt.dec1(r.v)} %`, fill: "serie", textAnchor: "start", dx: 6, fontWeight: 600 }),
+          Plot.tip(d, Plot.pointer({ x: "year", y: "v", stroke: "serie", title: (r) => `${r.serie}, ${r.year}\n${fmt.pct(r.v)} du PIB · ${fmt.md(r.md)}` })),
+        ],
+      };
+    },
+  },
+  {
+    id: "impots-deciles",
+    title: "Combien paient les ménages, selon leur niveau de vie",
+    subtitle: "Prélèvements payés par les ménages, par dixième de niveau de vie, en pourcentage de leur revenu primaire élargi.",
+    data: DECILES,
+    source: {
+      name: "Insee, comptes nationaux distribués (Insee Analyses n° 118)",
+      url: "https://www.insee.fr/fr/statistiques/8974371",
+    },
+    notes: "D1 : les 10 % de personnes au niveau de vie le plus faible ; D10 : les 10 % au niveau de vie le plus élevé. Revenu primaire élargi : revenus d'activité et du patrimoine avant impôts et prestations, y compris les bénéfices des entreprises non distribués. Les impôts indirects (TVA, taxes sur l'énergie, impôts sur la production) sont attribués aux ménages qui les supportent en fin de compte. Chez les plus modestes, ils sont payés sur une consommation financée en partie par les prestations sociales, d'où un total supérieur à 100 % du revenu primaire.",
+    controls: [{ key: "unite", options: [["pct", "% du revenu"], ["euros", "€ par unité de consommation"]] }],
+    plot: (rows, state) => {
+      const deciles = rows.filter((r) => r.dixieme !== "ensemble");
+      const revenu = new Map(deciles.filter((r) => r.poste === "revenu_primaire_elargi").map((r) => [r.dixieme, r.valeur]));
+      const d = POSTES_DECILES.flatMap(([poste, nom]) =>
+        deciles.filter((r) => r.poste === poste).map((r) => ({ dixieme: r.dixieme, nom, euros: r.valeur, pct: (100 * r.valeur) / revenu.get(r.dixieme) })),
+      );
+      const k = state.unite;
+      const totaux = [...revenu.keys()].map((dx) => ({ dixieme: dx, t: d.filter((r) => r.dixieme === dx).reduce((a, r) => a + r[k], 0) }));
+      const f = k === "pct" ? (v) => `${fmt.int(v)} %` : (v) => `${fmt.int(v)} €`;
+      return {
+        marginLeft: 56,
+        marginTop: 34,
+        height: 420,
+        x: { label: null, domain: [...revenu.keys()], padding: 0.25 },
+        y: { grid: true, label: k === "pct" ? "% du revenu primaire élargi" : "€ par unité de consommation", tickFormat: f },
+        color: { domain: POSTES_DECILES.map(([, n]) => n), range: ["#c98a1e", "#3f6fc9", "#2f8f80"], legend: true },
+        marks: [
+          Plot.barY(d, { x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n) }),
+          Plot.text(totaux, { x: "dixieme", y: "t", text: (r) => f(r.t), dy: -8, fontWeight: 600 }),
+          Plot.ruleY([0]),
+          Plot.tip(d, Plot.pointer(Plot.stackY({ x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n), title: (r) => `${r.dixieme} · ${r.nom}\n${fmt.int(r.euros)} € par unité de consommation\n${fmt.pct(r.pct)} du revenu primaire élargi` }))),
         ],
       };
     },

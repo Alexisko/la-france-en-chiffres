@@ -5,7 +5,7 @@ import Toc from "../components/Toc.astro";
 import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
-import { GROUPES, PANNEAUX, totalConstant, panneauxPib, partsAdministrations } from "../charts/impots.js";
+import { GROUPES, PANNEAUX, totalConstant, panneauxPib, partsAdministrations, groupesIR, bareme } from "../charts/impots.js";
 
 // Chiffres clés calculés depuis les données
 const totaux = readCsv("/data/impots/prelevements-totaux.csv");
@@ -30,6 +30,9 @@ const compare = totaux
   .sort((a, b) => b.value - a.value);
 const rangFrance = compare.findIndex((r) => r.geo === "FR") + 1;
 const ecartUe = pibLast - ue;
+const ueSerie = totaux.filter((r) => r.geo === "EU27_2020" && r.unit === "PC_GDP");
+const yu0 = ueSerie[0].year;
+const ecartUe0 = totalPib.find((r) => r.year === yu0).value - ueSerie[0].value;
 const ARTICLE = { DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
 const avecArticle = (g) => { const a = ARTICLE[g] ?? ""; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`.trim(); };
 const devant = compare.slice(0, rangFrance - 1).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
@@ -85,6 +88,38 @@ const secu0 = pa("S1314", ya0), secu1 = pa("S1314", ya1), etat0 = pa("S1311", ya
 const loc0 = pa("S1313", ya0), loc1 = pa("S1313", ya1);
 const secuMd = adm.find((r) => r.sector === "S1314" && r.year === ya1).value;
 
+// Impôt sur le revenu : répartition par groupe de foyers (DGFiP)
+const ir = groupesIR(readCsv("/data/impots/ir-deciles.csv"));
+const gi = (id) => ir.groupes.find((g) => g.id === id);
+const bas50 = gi("bas50"), haut10 = gi("haut10"), haut1 = gi("haut1");
+const millions = (n) => `${fmt.dec1(n / 1e6).replace(/,0$/, "")} millions`;
+const keur = (k) => `${fmt.int(Math.round(k * 100) * 10)} €`;
+const pctInt = (v) => `${fmt.int(v)} %`;
+// Barème : exemples pour une personne seule
+const b = bareme(guideTaux);
+const exemple = (x) => ({ x: euros(x), impot: euros(Math.round(b.impot(x))), moyen: fmt.pct((100 * b.impot(x)) / x), marginal: `${b.marginal(x)} %` });
+const ex1 = exemple(30000), ex2 = exemple(100000);
+// Impôt sur le revenu et CSG en part du PIB (Insee 3.217)
+const ircsg = readCsv("/data/impots/ir-csg.csv");
+const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
+const irYears = [...new Set(ircsg.map((r) => r.year))].filter((yy) => gdp.has(yy));
+const iy0 = irYears[0], iy1 = irYears.at(-1);
+const partPib = (ks, yy) => (100 * ircsg.filter((r) => r.year === yy && ks.includes(r.impot)).reduce((a, r) => a + r.milliards_eur, 0)) / gdp.get(yy);
+const irPib0 = partPib(["ir"], iy0), irPib1 = partPib(["ir"], iy1);
+const csgPib0 = partPib(["csg", "crds"], iy0), csgPib1 = partPib(["csg", "crds"], iy1);
+const irMd1 = ircsg.find((r) => r.impot === "ir" && r.year === iy1).milliards_eur;
+const csgMd1 = ircsg.filter((r) => r.year === iy1 && r.impot !== "ir").reduce((a, r) => a + r.milliards_eur, 0);
+// Prélèvements par dixième de niveau de vie (Insee, comptes distribués)
+const decRows = readCsv("/data/impots/deciles-menages.csv");
+const yd = decRows[0].year;
+const dv = (poste, dx) => decRows.find((r) => r.poste === poste && r.dixieme === dx).valeur;
+const POSTES = ["production_consommation", "revenus_patrimoine", "cotisations_sociales"];
+const tauxDec = (dx, postes = POSTES) => (100 * postes.reduce((a, p) => a + dv(p, dx), 0)) / dv("revenu_primaire_elargi", dx);
+const d1 = tauxDec("D1"), d5 = tauxDec("D5"), d10 = tauxDec("D10");
+const indD1 = tauxDec("D1", ["production_consommation"]), indD10 = tauxDec("D10", ["production_consommation"]);
+const dirD1 = tauxDec("D1", ["revenus_patrimoine"]), dirD10 = tauxDec("D10", ["revenus_patrimoine"]);
+const ratioEuros = (POSTES.reduce((a, p) => a + dv(p, "D10"), 0)) / (POSTES.reduce((a, p) => a + dv(p, "D1"), 0));
+
 const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const toc = [
@@ -98,8 +133,14 @@ const toc = [
     { id: "guide", label: "2.2 Les principaux prélèvements en bref" },
   ] },
   { id: "evolution", label: "3. Comment la structure a évolué" },
-  { id: "administrations", label: "4. Qui reçoit les prélèvements" },
-  { id: "donnees", label: "5. À propos des données" },
+  { id: "impot-revenu", label: "4. Qui paie l'impôt sur le revenu", children: [
+    { id: "ir-repartition", label: "4.1 Revenus et impôt par groupe" },
+    { id: "ir-taux", label: "4.2 Taux marginal et taux moyen" },
+    { id: "ir-evolution", label: "4.3 Évolution depuis 1995" },
+  ] },
+  { id: "menages", label: "5. Ce que paient les ménages selon leur niveau de vie" },
+  { id: "administrations", label: "6. Qui reçoit les prélèvements" },
+  { id: "donnees", label: "7. À propos des données" },
 ];
 ---
 <Base title="Impôts et prélèvements obligatoires" description={`Les prélèvements obligatoires ont rapporté ${md(last.value)} en ${y}, soit ${fmt.pct(pibLast)} du PIB.`}>
@@ -141,6 +182,7 @@ const toc = [
       : `Parmi les pays comparés ici, elle se classe au ${rangFrance}e rang, derrière ${devant.join(", ")}.`}
     Ces écarts reflètent en partie l'organisation de la protection sociale : quand les retraites ou la santé passent
     par des régimes publics, elles sont financées par des prélèvements obligatoires.
+    L'écart avec l'Union était de {pts(ecartUe0)} en {yu0} : la vue « Évolution » du graphique montre les trajectoires de chaque pays.
   </p>
   <Chart id="impots-europe" />
 
@@ -244,7 +286,55 @@ const toc = [
   </p>
   <Chart id="impots-structure-evolution" />
 
-  <h2 id="administrations"><span class="num">4</span>Qui reçoit les prélèvements</h2>
+  <h2 id="impot-revenu"><span class="num">4</span>Qui paie l'impôt sur le revenu</h2>
+  <h3 id="ir-repartition"><span class="num">4.1</span>Revenus et impôt par groupe</h3>
+  <p>
+    Sur les revenus de {ir.year}, {millions(ir.foyers)} de foyers fiscaux ont déclaré leurs revenus. Les 10 % aux revenus
+    les plus élevés, soit {millions(haut10.foyers)} de foyers, reçoivent {pctInt(haut10.partRevenu)} des revenus déclarés et paient
+    {pctInt(haut10.partImpot)} de l'impôt sur le revenu. On y entre à partir de {keur(haut10.seuil)} de revenu fiscal par part, soit
+    {keur(haut10.seuil)} par an pour une personne seule et {keur(2 * haut10.seuil)} pour un couple sans enfant.
+  </p>
+  <p>
+    Les 1 % les plus aisés ({fmt.int(haut1.foyers / 1000)} 000 foyers, à partir de {keur(haut1.seuil)} par part) reçoivent
+    {pctInt(haut1.partRevenu)} des revenus et paient {pctInt(haut1.partImpot)} de l'impôt. À l'autre bout, les 50 % de foyers
+    aux revenus les plus faibles (moins de {keur(bas50.plafond)} par part) reçoivent {pctInt(bas50.partRevenu)} des revenus ; leur
+    impôt net est {bas50.partImpot < 0 ? "légèrement négatif, car leurs crédits d'impôt dépassent l'impôt dû" : `de ${pctInt(bas50.partImpot)} du total`}.
+    Cette concentration ne porte que sur l'impôt sur le revenu : la CSG, qui rapporte davantage, est proportionnelle aux revenus.
+  </p>
+  <Chart id="impots-ir-repartition" />
+
+  <h3 id="ir-taux"><span class="num">4.2</span>Taux marginal et taux moyen</h3>
+  <p>
+    Le taux marginal est celui qui s'applique au dernier euro gagné ; le taux moyen rapporte l'impôt à tout le revenu.
+    Une personne seule qui déclare {ex1.x} de revenu imposable a un taux marginal de {ex1.marginal}, mais paie {ex1.impot}
+    d'impôt d'après le barème, soit un taux moyen de {ex1.moyen}. À {ex2.x}, le taux marginal est de {ex2.marginal}
+    et le taux moyen de {ex2.moyen}. Le taux moyen se rapproche du taux le plus haut sans jamais l'atteindre.
+  </p>
+  <Chart id="impots-ir-taux" />
+
+  <h3 id="ir-evolution"><span class="num">4.3</span>Évolution depuis {iy0}</h3>
+  <p>
+    L'impôt sur le revenu a rapporté {md(irMd1 * 1000)} en {iy1}, soit {fmt.pct(irPib1)} du PIB, {fmt.pct(irPib1) === fmt.pct(irPib0) ? `la même part qu'en ${iy0}` : `contre ${fmt.pct(irPib0)} en ${iy0}`}.
+    Sur la même période, la CSG et la CRDS sont passées de {fmt.pct(csgPib0)} à {fmt.pct(csgPib1)} du PIB ({md(csgMd1 * 1000)} en {iy1}) :
+    elles rapportent aujourd'hui plus que l'impôt sur le revenu.
+  </p>
+  <Chart id="impots-ir-evolution" />
+
+  <h2 id="menages"><span class="num">5</span>Ce que paient les ménages selon leur niveau de vie</h2>
+  <p>
+    En tenant compte de tous les prélèvements (impôts directs, impôts indirects comme la TVA, cotisations sociales),
+    les ménages du milieu de la distribution (5<sup>e</sup> dixième) paient {pctInt(d5)} de leur revenu primaire en {yd}, et les 10 % les plus
+    aisés {pctInt(d10)}. En euros, un ménage du dernier dixième paie {fmt.int(ratioEuros)} fois plus qu'un ménage du premier.
+  </p>
+  <p>
+    Les impôts directs pèsent {pctInt(dirD1)} du revenu des 10 % les plus modestes et {pctInt(dirD10)} de celui des 10 % les plus aisés.
+    Les impôts indirects suivent le chemin inverse : {pctInt(indD1)} pour le premier dixième, {pctInt(indD10)} pour le dernier, car les
+    ménages modestes consomment une plus grande partie de leurs ressources. Pour les 10 % les plus modestes, le total ({pctInt(d1)})
+    dépasse leur revenu primaire, car une partie de leur consommation est financée par les prestations sociales.
+  </p>
+  <Chart id="impots-deciles" />
+
+  <h2 id="administrations"><span class="num">6</span>Qui reçoit les prélèvements</h2>
   <p>
     Les administrations de sécurité sociale reçoivent {fmt.int(secu1)} % des prélèvements obligatoires en {ya1}
     ({md(secuMd)}), contre {fmt.int(secu0)} % en {ya0}. La part de l'État et des organismes centraux est passée de
@@ -254,7 +344,7 @@ const toc = [
   </p>
   <Chart id="impots-administrations" />
 
-  <h2 id="donnees"><span class="num">5</span>À propos des données</h2>
+  <h2 id="donnees"><span class="num">7</span>À propos des données</h2>
   <p>
     <strong>Périmètre.</strong> Les prélèvements obligatoires regroupent les impôts et les cotisations sociales
     obligatoires reçus par les administrations publiques (État, sécurité sociale, collectivités locales) et par les
@@ -282,7 +372,20 @@ const toc = [
     et les montants par habitant les estimations de population de l'Insee. Les dernières années peuvent être révisées.
   </p>
   <p>
-    <strong>À venir.</strong> Le taux de prélèvements obligatoires de l'Insee en série longue, l'impôt sur le revenu par
-    décile, et le lien avec les <a href={`${siteBase}/depenses-publiques/`}>dépenses publiques</a> et le déficit.
+    <strong>Impôt sur le revenu.</strong> La répartition par groupe vient de la DGFiP
+    (<a href="https://www.impots.gouv.fr/sites/default/files/media/9_statistiques/0_etudes_et_stats/1_statistiques/1_impots_particuliers/ir/nid_25518_ir_deciles_rfr_par_part.xlsx">impôt sur le revenu par dixième de revenu fiscal de référence par part</a>, revenus de {ir.year}).
+    Les foyers sont classés selon leur revenu fiscal de référence divisé par leur nombre de parts. Les parts de revenus et d'impôt
+    sont calculées à partir des moyennes de chaque dixième. Les taux marginaux et moyens sont calculés à partir du seul barème.
+    L'évolution depuis {iy0} vient des comptes nationaux de l'Insee
+    (<a href="https://www.insee.fr/fr/statistiques/8988845">principaux impôts par catégorie</a>).
+  </p>
+  <p>
+    <strong>Ménages par niveau de vie.</strong> Les prélèvements par dixième viennent des comptes nationaux distribués de l'Insee
+    (<a href="https://www.insee.fr/fr/statistiques/8974371">Insee Analyses n° 118</a>, année {yd}), qui répartissent l'ensemble du
+    revenu national entre les ménages. Les dixièmes sont des dixièmes de personnes classées par niveau de vie (revenu disponible
+    par unité de consommation), et non de foyers fiscaux comme à la section 4.
+  </p>
+  <p>
+    <strong>À venir.</strong> Le taux de prélèvements obligatoires de l'Insee en série longue et le lien avec les <a href={`${siteBase}/depenses-publiques/`}>dépenses publiques</a> et le déficit.
   </p>
 </Base>
