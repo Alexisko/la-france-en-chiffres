@@ -5,7 +5,7 @@ import Toc from "../components/Toc.astro";
 import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
-import { anneesDeLoyer, creditParAnnee, departements, ENCADREMENT, loyersIndice, partsParGroupe, prixAppartements, prixRevenu, prixRevenuLieux, villes, urlEurostat, URL_COMPTE, URL_CONCENTRATION, URL_CONDITIONS, URL_DVF, URL_EFFORT, URL_EFFORT_PARIS, URL_ENCADREMENT, URL_IGEDD, URL_LOYERS_AGGLOS, URL_LOYERS_VILLES, URL_MULTI, URL_NIVEAU_DE_VIE, URL_PARC, URL_PRIX, URL_PRIX_LIEUX, URL_SANS_DOMICILE, URL_SITADEL, URL_TRESOR, URL_USH } from "../charts/logement.js";
+import { anneesDeLoyer, creditParAnnee, departements, ENCADREMENT, loyersIndice, partsParGroupe, prixAppartements, prixRevenu, prixRevenuLieux, villes, urlEurostat, URL_COMPTE, URL_CONCENTRATION, URL_CONDITIONS, URL_DVF, URL_EFFORT, URL_EFFORT_PARIS, URL_ENCADREMENT, URL_IGEDD, URL_LOYERS_AGGLOS, URL_LOYERS_VILLES, URL_PARC, URL_PRIX, URL_PRIX_LIEUX, URL_SANS_DOMICILE, URL_SITADEL, URL_TRESOR, URL_USH } from "../charts/logement.js";
 
 const lire = (f) => readCsv(`/data/logement/${f}.csv`);
 const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -119,8 +119,6 @@ const pibAide = (r, k) => (r[k] / r.total) * r.pct_pib;
 
 // 7. Inégalités
 const cond = Object.fromEntries(lire("conditions").map((r) => [r.groupe, r]));
-const multi = lire("multiproprietaires");
-const mu = (k) => multi.find((r) => String(r.logements) === k);
 const groupes = Object.fromEntries(partsParGroupe(lire("concentration")).map((r) => [r.nom, r]));
 const cinq = groupes["5 logements ou plus"];
 const sd = Object.fromEntries(lire("sans-domicile").map((r) => [r.situation, r.personnes]));
@@ -434,11 +432,6 @@ const toc = [
     Cette concentration a deux faces. Ces ménages fournissent une grande partie des logements à louer, dont ceux qui ne peuvent ou ne veulent pas acheter ont besoin. Mais la hausse des prix a surtout valorisé leur patrimoine, et les loyers vont en moyenne de ménages plus modestes vers des ménages plus aisés.
   </p>
   <Chart id="logement-concentration" />
-  <p>
-    <strong>Un niveau de vie plus élevé, mais pas spectaculaire.</strong> Les personnes qui possèdent dix logements ou plus ont un niveau de vie médian de {euros(mu("10-plus").niveau_de_vie)} par an, contre <a href={URL_NIVEAU_DE_VIE}>{euros(rp("niveau-de-vie-median-2022"))}</a> pour l'ensemble de la population. L'écart peut sembler faible. C'est que ce montant est compté par personne ou presque, après impôts. Un logement possédé à plusieurs y compte aussi pour chacun, même pour une petite part : {pctInt(rp("dix-logements-sci"))} de ces personnes en détiennent par une société civile immobilière, souvent familiale.
-    Surtout, le revenu ne dit rien du patrimoine : on peut posséder beaucoup et toucher un revenu plus ordinaire, par exemple quand les loyers servent à rembourser les emprunts.
-  </p>
-  <Chart id="logement-multiproprietaires" />
 
   <h3 id="sans-domicile"><span class="num">7.3</span>Les personnes sans domicile</h3>
   <p>
@@ -475,13 +468,13 @@ const toc = [
     <strong>Construction.</strong> Le nombre de logements commencés est une estimation du ministère, corrigée des chantiers déclarés en retard : les dernières années peuvent être révisées. La série longue porte sur la France métropolitaine ; la <a href={URL_SITADEL}>répartition par type et la surface</a> comprennent l'outre-mer.
   </p>
   <p>
-    <strong>Propriétaires.</strong> La répartition par nombre de logements compte des ménages en 2017, dernière année publiée. Le niveau de vie porte sur des personnes de 25 ans ou plus en 2022. Un logement possédé à plusieurs apparaît plusieurs fois dans la première source ; nous avons ramené les parts à un total de 100 %.
+    <strong>Propriétaires.</strong> La répartition par nombre de logements compte des ménages en 2017, dernière année publiée. Un logement possédé à plusieurs apparaît plusieurs fois dans cette source ; nous avons ramené les parts à un total de 100 %.
   </p>
   <p>
     <strong>Personnes sans domicile.</strong> L'enquête de 2025 couvre plus de lieux que celle de 2012. L'Insee fournit donc une <a href={URL_SANS_DOMICILE}>estimation à champ constant</a>, la seule à utiliser pour mesurer l'évolution. Les personnes hébergées chez un proche faute de mieux ne sont pas comptées.
   </p>
   <p>
-    <strong>Sources.</strong> Insee (parc, enquête Logement, prix, <a href={URL_MULTI}>propriétaires</a>, personnes sans domicile), notaires, Agence nationale pour l'information sur le logement et observatoires locaux des loyers, ministère chargé du logement (<a href={URL_COMPTE}>compte du logement 2025</a>, construction), IGEDD, Banque de France, <a href={URL_USH}>Union sociale pour l'habitat</a>, <a href={URL_TRESOR}>direction générale du Trésor</a> (Trésor-Éco n° 405) et Eurostat
+    <strong>Sources.</strong> Insee (parc, enquête Logement, prix, <a href={URL_CONCENTRATION}>propriétaires</a>, personnes sans domicile), notaires, Agence nationale pour l'information sur le logement et observatoires locaux des loyers, ministère chargé du logement (<a href={URL_COMPTE}>compte du logement 2025</a>, construction), IGEDD, Banque de France, <a href={URL_USH}>Union sociale pour l'habitat</a>, <a href={URL_TRESOR}>direction générale du Trésor</a> (Trésor-Éco n° 405) et Eurostat
     (<a href={urlEurostat("ilc_lvho02")}>ilc_lvho02</a>, <a href={urlEurostat("ilc_mded01")}>ilc_mded01</a>, <a href={urlEurostat("tipsho60")}>tipsho60</a>). Quelques chiffres cités dans le texte ne sont publiés que dans la rédaction de ces études ; ils sont réunis, avec leur adresse, dans <a href={`${siteBase}/data/logement/reperes.csv`}>un fichier à part</a>.
   </p>
 </Base>

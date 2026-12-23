@@ -91,13 +91,6 @@ export function conditions(classeur) {
   };
 }
 
-// Insee Première, multipropriétaires en 2022
-export function multiproprietaires(classeur) {
-  const rows = feuille(classeur, "Tableau complémentaire 2");
-  const G = [["0", /^Aucun/], ["1", /^1$/], ["2", /^2$/], ["3-4", /^Entre 3 et 4/], ["5-9", /^Entre 5 et 9/], ["10-plus", /^10 ou plus/]];
-  return { "multiproprietaires.csv": csv("logements,part_personnes,niveau_de_vie", G.map(([k, re]) => { const r = ligne(rows, re); return [k, un(r[1]), Number(r[2])]; })) };
-}
-
 // Insee Première, personnes sans domicile au printemps 2025 (agglomérations de 5 000 habitants ou plus)
 export function sansDomicile(classeur) {
   const r = ligne(feuille(classeur, "Figure 1"), /^Nombre de personnes/);

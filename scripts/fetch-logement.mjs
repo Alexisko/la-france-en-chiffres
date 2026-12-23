@@ -2,7 +2,7 @@
 //
 // Usage : npm run data:logement
 // Sources :
-//   Insee, parc de logements, enquête Logement, multipropriétaires, sans-domicile, prix  → parc*.csv, statut-*.csv, taux-effort.csv…
+//   Insee, parc de logements, enquête Logement, sans-domicile, prix  → parc*.csv, statut-*.csv, taux-effort.csv…
 //   IGEDD (J. Friggit), prix de l'immobilier à long terme                                → series-longues.csv
 //   SDES, rapport du compte du logement                                                   → aides.csv, credit.csv
 //   Union sociale pour l'habitat, d'après le système national d'enregistrement            → logement-social.csv
@@ -20,7 +20,7 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { readXlsx } from "./lib/xlsx.mjs";
 import { readXls } from "./lib/xls.mjs";
 import { unzip } from "./lib/zip.mjs";
-import { AGGLOS, compteDuLogement, concentration, conditions, construction, dvf, effort, effortCommunes, effortParis, eurostat, logementSocial, loyersAgglos, loyersVilles, multiproprietaires, parc, prixLieux, prixTrimestriels, revenuRegions, sansDomicile, seriesLongues } from "./lib/logement.mjs";
+import { AGGLOS, compteDuLogement, concentration, conditions, construction, dvf, effort, effortCommunes, effortParis, eurostat, logementSocial, loyersAgglos, loyersVilles, parc, prixLieux, prixTrimestriels, revenuRegions, sansDomicile, seriesLongues } from "./lib/logement.mjs";
 
 const DIR = "public/data/logement";
 const INSEE = "https://www.insee.fr/fr/statistiques/fichier";
@@ -28,7 +28,6 @@ const URLS = {
   parc: `${INSEE}/9055697/if388.xlsx`,
   effort: `${INSEE}/9053584/ip2128.xlsx`,
   conditions: `${INSEE}/8727513/ip2090.xlsx`,
-  multi: `${INSEE}/8538622/ip2046.xlsx`,
   sansDomicile: `${INSEE}/9182850/ip2141.xlsx`,
   prix: `${INSEE}/9177960/sl_IPLNA_2026T3.xlsx`,
   prixLieux: `${INSEE}/9149846/sl_IPLA.xlsx`,
@@ -82,7 +81,6 @@ const fichiers = {
   ...loyersAgglos(await observatoires()),
   ...(await revenuRegions(async (url) => (await get(url)).json())),
   ...conditions(await xlsx(URLS.conditions)),
-  ...multiproprietaires(await xlsx(URLS.multi)),
   ...sansDomicile(await xlsx(URLS.sansDomicile)),
   ...prixTrimestriels(await xlsx(URLS.prix)),
   ...seriesLongues(readXls(await octets(URLS.igedd))),

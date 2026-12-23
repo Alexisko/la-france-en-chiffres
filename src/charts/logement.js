@@ -20,8 +20,6 @@ const PRIX_M2 = `${DIR}/prix-m2.csv`;
 const SOCIAL = `${DIR}/logement-social.csv`;
 const AIDES = `${DIR}/aides.csv`;
 const CONDITIONS = `${DIR}/conditions.csv`;
-const MULTI = `${DIR}/multiproprietaires.csv`;
-const REPERES = `${DIR}/reperes.csv`;
 const EFFORT_COMMUNES = `${DIR}/taux-effort-communes.csv`;
 const EFFORT_PARIS = `${DIR}/taux-effort-paris.csv`;
 const PRIX_LIEUX = `${DIR}/prix-lieux.csv`;
@@ -35,7 +33,6 @@ const SANS_DOMICILE = `${DIR}/sans-domicile.csv`;
 export const URL_PARC = "https://www.insee.fr/fr/statistiques/9055697";
 export const URL_EFFORT = "https://www.insee.fr/fr/statistiques/9053584";
 export const URL_CONDITIONS = "https://www.insee.fr/fr/statistiques/8727513";
-export const URL_MULTI = "https://www.insee.fr/fr/statistiques/8538622";
 export const URL_SANS_DOMICILE = "https://www.insee.fr/fr/statistiques/9182850";
 export const URL_PRIX = "https://www.insee.fr/fr/statistiques/9177960";
 export const URL_IGEDD = "https://www.igedd.developpement-durable.gouv.fr/prix-immobilier-evolution-a-long-terme-a1048.html";
@@ -49,7 +46,6 @@ export const URL_LOYERS_VILLES = "https://www.data.gouv.fr/datasets/carte-des-lo
 export const URL_LOYERS_AGGLOS = "https://www.data.gouv.fr/datasets/56fd90e8c751df174ac485cb";
 export const URL_SITADEL = "https://www.data.gouv.fr/datasets/689c42f628fdf2cb0222b772/";
 export const URL_CONCENTRATION = "https://www.insee.fr/fr/statistiques/5432517";
-export const URL_NIVEAU_DE_VIE = "https://www.insee.fr/fr/statistiques/8216285";
 export const URL_ENCADREMENT = "https://www.anil.org/aj-experimentation-encadrement-niveau-loyers-zones-tendues/";
 export const urlEurostat = (d) => `https://ec.europa.eu/eurostat/databrowser/view/${d}/default/table`;
 
@@ -917,26 +913,6 @@ export const charts = [
           lignes: C.map(([k, nom]) => ({ nom: nom.replace("\n", " "), valeurs: [pc1(r[k])], fort: k === r.k })),
         }) },
       };
-    },
-  },
-  {
-    id: "logement-multiproprietaires",
-    title: "Plus on est aisé, plus on possède de logements",
-    subtitle: "Niveau de vie annuel médian des personnes de 25 ans ou plus, selon le nombre de logements possédés, en 2022.",
-    data: [MULTI, REPERES],
-    source: { name: "Insee, base de la propriété foncière et des revenus (Insee Première n° 2046) ; médiane nationale : Insee, enquête Revenus fiscaux et sociaux 2022", url: URL_MULTI },
-    notes: "Niveau de vie : revenu du ménage après impôts et prestations, divisé par le nombre d'unités de consommation (1 pour le premier adulte, 0,5 par autre personne de 14 ans ou plus, 0,3 par enfant). Un logement possédé à plusieurs compte pour chacun de ses propriétaires, même pour une petite part. France hors Mayotte ; la médiane de l'ensemble de la population porte sur tous les âges, en France métropolitaine.",
-    plot: ([rows, reperes], state, width = 800) => {
-      const etroit = width < 600;
-      const NOMS = { 0: "Aucun logement", 1: "1 logement", 2: "2 logements", "3-4": "3 ou 4", "5-9": "5 à 9", "10-plus": "10 ou plus" };
-      const d = rows.map((r) => ({ ...r, nom: NOMS[r.logements] }));
-      const mediane = { nom: etroit ? "Médiane\nnationale" : "Médiane nationale", mediane: true, niveau_de_vie: reperes.find((r) => r.cle === "niveau-de-vie-median-2022").valeur };
-      d.push(mediane);
-      d.sort((a, b) => a.niveau_de_vie - b.niveau_de_vie);
-      return barres(d, {
-        valeur: "niveau_de_vie", format: euros, etroit, marge: [116, 144], droite: 72, mis: (r) => r.mediane,
-        bulle: (r) => ({ titre: r.nom.replace("\n", " "), lignes: [{ nom: "Niveau de vie médian, par an", valeurs: [euros(r.niveau_de_vie)] }, ...(r.mediane ? [] : [{ nom: "Part des 25 ans ou plus", valeurs: [pc1(r.part_personnes)] }])] }),
-      });
     },
   },
   {
