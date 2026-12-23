@@ -6,6 +6,8 @@
 // un troisième élément facultatif [valeur, libellé, mots-clés] élargit la recherche.
 // Un graphique définit soit plot(rows, state) → options Observable Plot (ou liste d'options
 // pour des petits multiples), soit render(rows, { width, state }) → élément DOM.
+// `legendeTri` (renvoyée par plot()) : légende cliquable qui trie le graphique,
+// { key, options: [{ valeur, nom, couleur, anneau }] } ; plot() lit le choix dans state[key].
 // `data` peut être une URL ou une liste d'URL (rows est alors une liste de tableaux).
 import * as Plot from "@observablehq/plot";
 import { csvParse, autoType } from "d3-dsv";
@@ -29,7 +31,7 @@ function withDefaults(opts) {
 function plotNode(chart, spec, width) {
   const specs = Array.isArray(spec) ? spec : [spec];
   const cellWidth = Array.isArray(spec) ? (width >= 560 ? (width - 24) / 2 : width) : width;
-  return specs.map(({ caption, bulle, ...opts }) => {
+  return specs.map(({ caption, bulle, legendeTri, ...opts }) => {
     if (bulle) opts.marks = [...opts.marks, ...reperes(bulle)];
     const svg = Plot.plot({
       width: cellWidth,
@@ -48,6 +50,35 @@ function plotNode(chart, spec, width) {
   });
 }
 
+// Légende dont chaque entrée est un bouton : cliquer trie le graphique selon cette série.
+function legendeTriable({ key, options }, state, redraw) {
+  const bar = document.createElement("div");
+  bar.className = "legende-tri";
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Trier par");
+  const titre = document.createElement("span");
+  titre.textContent = "Trier par :";
+  bar.append(titre);
+  for (const { valeur, nom, couleur, anneau } of options) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.valeur = valeur;
+    b.setAttribute("aria-pressed", String(state[key] === valeur));
+    const point = document.createElement("span");
+    point.className = anneau ? "legende-point legende-anneau" : "legende-point";
+    point.style.color = couleur;
+    b.append(point, nom);
+    b.addEventListener("click", () => {
+      state[key] = valeur;
+      const cible = bar.parentElement;
+      redraw();
+      cible.querySelector(`.legende-tri [data-valeur="${valeur}"]`)?.focus({ preventScroll: true });
+    });
+    bar.append(b);
+  }
+  return bar;
+}
+
 function draw(el, chart, rows, state) {
   const target = el.querySelector(".chart-plot");
   const width = Math.max(280, target.clientWidth);
@@ -60,6 +91,7 @@ function draw(el, chart, rows, state) {
   target.classList.toggle("chart-grid", Array.isArray(spec));
   const nodes = plotNode(chart, spec, width);
   target.replaceChildren(...nodes);
+  if (spec.legendeTri) target.prepend(legendeTriable(spec.legendeTri, state, () => draw(el, chart, rows, state)));
   [].concat(spec).forEach((s, i) => { if (s.bulle) brancherBulle(target, nodes[i], s.bulle); });
 }
 

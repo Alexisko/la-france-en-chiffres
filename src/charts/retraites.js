@@ -173,9 +173,14 @@ export function ocdeParPays(rows) {
 }
 
 // Deux points par pays, reliés ; la France et la moyenne de l'OCDE sont surlignées.
-// `series` : [{ nom, valeur: (d) => …, couleur, anneau }] ; un anneau reste visible quand les deux points se superposent.
-function pointsParPays(d, { etroit, series, domain, ticks, bulle }) {
+// `series` : [{ cle, nom, valeur: (d) => …, couleur, anneau }] ; un anneau reste visible quand les deux points se superposent.
+// La légende trie les pays selon l'une des deux séries (`tri` : celle du départ), l'autre départage les ex aequo.
+function pointsParPays(pays, { etroit, state, tri, series, domain, ticks, bulle }) {
+  state.tri ??= tri;
   const [a, b] = series.map((s) => s.valeur);
+  const [v1, v2] = series[0].cle === state.tri ? [a, b] : [b, a];
+  const d = [...pays].sort((p, q) => v1(q) - v1(p) || v2(q) - v2(p) || p.nom.localeCompare(q.nom, "fr"));
+  const libelles = (garder, options) => Plot.axisY(d.filter(garder).map((r) => r.nom), { label: null, tickSize: 0, ...options });
   return {
     marginLeft: 112,
     marginRight: 28,
@@ -184,8 +189,12 @@ function pointsParPays(d, { etroit, series, domain, ticks, bulle }) {
     height: 50 + d.length * 24,
     x: { label: null, axis: "top", domain, ticks, tickFormat: (v) => `${v} ans`, grid: true },
     y: { label: null, domain: d.map((r) => r.nom), padding: 0.1 },
-    color: { domain: series.map((s) => s.nom), range: series.map((s) => s.couleur), legend: true },
+    color: { domain: series.map((s) => s.nom), range: series.map((s) => s.couleur) },
+    legendeTri: { key: "tri", options: series.map((s) => ({ valeur: s.cle, nom: s.nom, couleur: s.couleur, anneau: s.anneau })) },
     marks: [
+      libelles((r) => r.geo !== "FR" && r.geo !== "OCDE"),
+      libelles((r) => r.geo === "FR", { fontWeight: 700 }),
+      libelles((r) => r.geo === "OCDE", { fontWeight: 700, fill: "var(--ink-2)" }),
       Plot.barX(d.filter((r) => r.geo === "FR" || r.geo === "OCDE"), { y: "nom", x1: domain[0], x2: domain[1], fill: (r) => (r.geo === "FR" ? "var(--accent)" : "var(--muted-mark)"), fillOpacity: 0.16 }),
       Plot.link(d, { y: "nom", x1: a, x2: b, stroke: MUTED, strokeWidth: 2.5 }),
       ...series.map((s) => (s.anneau
@@ -208,10 +217,9 @@ function plotOcde(rows, { mesure, state, width, domain, domainEvolution, ticks }
     });
   }
   const F = (r) => r[`${mesure}|femmes`], H = (r) => r[`${mesure}|hommes`];
-  const d = ocdeParPays(rows).sort((a, b) => F(b) + H(b) - F(a) - H(a));
-  return pointsParPays(d, {
-    etroit, domain, ticks,
-    series: [{ nom: "Femmes", valeur: F, couleur: FEMMES }, { nom: "Hommes", valeur: H, couleur: HOMMES }],
+  return pointsParPays(ocdeParPays(rows), {
+    etroit, state, tri: "femmes", domain, ticks,
+    series: [{ cle: "femmes", nom: "Femmes", valeur: F, couleur: FEMMES }, { cle: "hommes", nom: "Hommes", valeur: H, couleur: HOMMES }],
     bulle: (r) => ({
       titre: r.nom,
       lignes: [
@@ -687,10 +695,9 @@ export const charts = [
     controls: [{ key: "sexe", options: [["femmes", "Femmes"], ["hommes", "Hommes"]] }],
     plot: (rows, state, width = 800) => {
       const A = (r) => r[`age-actuel|${state.sexe}`], B = (r) => r[`age-futur|${state.sexe}`];
-      const d = ocdeParPays(rows).sort((a, b) => B(b) - B(a) || A(b) - A(a));
-      return pointsParPays(d, {
-        etroit: width < 600, domain: [59, 75], ticks: [60, 65, 70, 75],
-        series: [{ nom: "Départ en 2024", valeur: A, couleur: "#c98a1e", anneau: true }, { nom: "Début de carrière en 2024", valeur: B, couleur: ACCENT }],
+      return pointsParPays(ocdeParPays(rows), {
+        etroit: width < 600, state, tri: "debut", domain: [59, 76], ticks: [60, 65, 70, 75],
+        series: [{ cle: "depart", nom: "Départ en 2024", valeur: A, couleur: "#c98a1e", anneau: true }, { cle: "debut", nom: "Début de carrière en 2024", valeur: B, couleur: ACCENT }],
         bulle: (r) => ({
           titre: r.nom,
           colonnes: ["Femmes", "Hommes"],
@@ -710,7 +717,7 @@ export const charts = [
     source: ocde("figure 6.13", "effective-age-of-labour-market-exit_fd1212b7"),
     notes: "Estimation de l'OCDE pour les personnes de 40 ans ou plus, à partir des enquêtes sur l'emploi. C'est l'âge où l'on quitte le marché du travail, pas celui où l'on touche sa pension : il diffère donc de l'âge de départ de la Drees. L'OCDE conseille de comparer les pays entre eux plutôt que d'interpréter le niveau exact.",
     controls: VUES_OCDE,
-    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "age-effectif", state, width, domain: [60, 68], domainEvolution: [54, 74], ticks: [60, 62, 64, 66, 68] }),
+    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "age-effectif", state, width, domain: [59.4, 68.6], domainEvolution: [54, 74], ticks: width < 600 ? [60, 64, 68] : [60, 62, 64, 66, 68] }),
   },
   {
     id: "retraites-ocde-duree",
@@ -720,7 +727,7 @@ export const charts = [
     source: ocde("figure 6.15, à partir des tables de mortalité de l'ONU", "expected-life-years-after-labour-market-exit_c35d2a11"),
     notes: "Calculé avec la mortalité observée l'année indiquée, sans tenir compte des gains futurs d'espérance de vie. Les valeurs diffèrent donc de celles du graphique par génération.",
     controls: VUES_OCDE,
-    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "duree", state, width, domain: [16, 27], domainEvolution: [8, 30], ticks: width < 600 ? [16, 20, 24] : [16, 18, 20, 22, 24, 26] }),
+    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "duree", state, width, domain: [15.4, 27], domainEvolution: [8, 30], ticks: width < 600 ? [16, 20, 24] : [16, 18, 20, 22, 24, 26] }),
   },
   {
     id: "retraites-projection",
