@@ -5,7 +5,6 @@ import Toc from "../components/Toc.astro";
 import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
-import { signe } from "../charts/dette-deficit.js";
 import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE } from "../charts/retraites.js";
 
 const D = "/data/retraites";
@@ -14,7 +13,6 @@ const pib = readCsv("/data/depenses-publiques/pib.csv");
 const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 // Mise en forme
-const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
 const pctInt = (x) => `${fmt.int(x)} %`;
 const euros = (x) => `${fmt.int(x)} €`;
 const ans = (x) => `${fmt.dec1(x)} ans`;
@@ -109,14 +107,8 @@ const ecartsFuturs = paysOcde.filter((r) => r["age-futur|hommes"] !== r["age-fut
 
 // 6. Projections
 const fin = comptes.at(-1);
-const sens = lire("sensibilite");
-const se = (h, n, m = "solde") => sens.find((r) => r.hypothese === h && r.niveau === n && r.mesure === m && r.year === fin.year).pct_pib;
-const extremes = sens.filter((r) => r.mesure === "solde" && r.year === fin.year).map((r) => r.pct_pib);
-const lev = lire("leviers");
-const le = (l, s) => lev.find((r) => r.levier === l && r.serie === s && r.year === fin.year).value;
-const dAge = le("age", "equilibre") - le("age", "reference");
-const dPension = 100 * (1 - le("pension", "equilibre") / le("pension", "reference"));
-const dTaux = le("prelevement", "equilibre") - le("prelevement", "reference");
+const extremes = lire("sensibilite").filter((r) => r.year === fin.year).map((r) => r.pct_pib);
+const [depMin, depMax] = [Math.min(...extremes), Math.max(...extremes)];
 
 const toc = [
   { id: "cout", label: "1. Ce que coûtent les retraites", children: [
@@ -145,7 +137,6 @@ const toc = [
   { id: "avenir", label: `6. Et d'ici ${fin.year} ?`, children: [
     { id: "projection", label: "6.1 La projection de référence" },
     { id: "hypotheses", label: "6.2 Le poids des hypothèses" },
-    { id: "leviers", label: "6.3 Les leviers" },
   ] },
   { id: "donnees", label: "7. À propos des données" },
 ];
@@ -346,47 +337,30 @@ const toc = [
 
   <h3 id="projection"><span class="num">6.1</span>La projection de référence</h3>
   <p>
-    Chaque année, le Conseil d'orientation des retraites calcule ce que deviendraient les comptes si les lois ne changeaient pas. Dans son scénario de référence, les dépenses restent proches de
-    14 % du PIB jusqu'en 2045 ({fmt.pct(an(2045).depenses)}), puis montent à {fmt.pct(fin.depenses)} en {fin.year}. Les ressources, elles, passent de {fmt.pct(c1.ressources)} à {fmt.pct(fin.ressources)}.
-    Le déficit serait de {fmt.pct(-an(2030).solde)} du PIB en 2030, {fmt.pct(-an(2045).solde)} en 2045 et {fmt.pct(-fin.solde)} en {fin.year}.
+    Chaque année, le Conseil d'orientation des retraites calcule ce que deviendraient les dépenses si les lois ne changeaient pas. Dans son scénario de référence, elles restent proches de
+    14 % du PIB jusqu'en 2045 ({fmt.pct(an(2045).depenses)}), puis montent à {fmt.pct(fin.depenses)} en {fin.year}, contre {fmt.pct(c1.depenses)} en {y}.
   </p>
   <p>
-    Deux mécanismes jouent en sens contraire sur les dépenses. Le vieillissement les augmente, tandis que l'indexation des pensions sur les prix les freine quand les salaires progressent plus vite que l'inflation.
-    La baisse des ressources vient surtout de l'État : ses versements pour les fonctionnaires et les régimes spéciaux diminuent avec les besoins de ces régimes.
-  </p>
-  <p>
-    Ce déficit <strong>dépend d'une convention</strong> : ces versements de l'État comptent comme des ressources, alors qu'ils pèsent sur son budget. Avec une autre convention, le solde serait différent.
-    Le montant des dépenses, lui, ne dépend pas de ce choix.
+    Deux mécanismes jouent en sens contraire. Le vieillissement augmente les dépenses, tandis que l'indexation des pensions sur les prix les freine quand les salaires progressent plus vite que l'inflation.
   </p>
   <Chart id="retraites-projection" />
 
   <h3 id="hypotheses"><span class="num">6.2</span>Le poids des hypothèses</h3>
   <p>
-    Une projection à plus de quarante ans n'est pas une prévision. En changeant une seule hypothèse, le solde de {fin.year} varie de {signe(Math.min(...extremes))} % à {signe(Math.max(...extremes))} % du PIB, contre {signe(fin.solde)} %
-    dans le scénario de référence. Une fécondité de 1,7 enfant par femme, un solde migratoire plus élevé ou une productivité plus forte réduisent le déficit. Une fécondité de 1,2 enfant ou une espérance de vie plus longue
-    l'aggravent. Dans tous les cas présentés ici, le système reste en déficit en {fin.year} à législation inchangée.
+    Une projection à plus de quarante ans n'est pas une prévision. En changeant une seule hypothèse, les dépenses de {fin.year} vont de {fmt.pct(depMin)} à {fmt.pct(depMax)} du PIB, contre {fmt.pct(fin.depenses)}
+    dans le scénario de référence. Une fécondité de 1,7 enfant par femme, un solde migratoire plus élevé ou une productivité plus forte réduisent le poids des retraites, car ils augmentent le PIB.
+    Une fécondité de 1,2 enfant ou une espérance de vie plus longue l'alourdissent. {depMin >= c1.depenses && <>Dans tous les cas présentés ici, ce poids resterait au moins égal à celui de {y}.</>}
   </p>
   <Chart id="retraites-sensibilite" />
 
-  <h3 id="leviers"><span class="num">6.3</span>Les leviers</h3>
-  <p>
-    Pour équilibrer un système par répartition, il existe trois grands leviers. Le COR calcule ce que chacun demanderait s'il était <strong>utilisé seul</strong> pour ramener le solde à zéro
-    en {fin.year}, par rapport à ce qui est déjà prévu :
-  </p>
-  <ul>
-    <li><strong>L'âge de départ</strong> : partir en moyenne {fmt.dec1(dAge)} ans plus tard, alors que l'âge moyen atteindrait déjà {ans(le("age", "reference"))}.</li>
-    <li><strong>Le niveau des pensions</strong> : une pension moyenne inférieure de {pctInt(dPension)}, par rapport aux revenus d'activité.</li>
-    <li><strong>Les prélèvements</strong> : un taux de prélèvement sur les revenus d'activité plus élevé de {pts(dTaux)}.</li>
-  </ul>
-  <p>
-    Ces leviers peuvent se combiner, et chacun a d'autres effets sur l'emploi, les salaires ou les comptes publics que ce calcul ne mesure pas. Un déficit peut aussi être financé par d'autres recettes publiques ou par la dette.
-    Le choix entre ces options est politique : il revient à décider comment répartir l'effort entre actifs et retraités, et entre générations.
-  </p>
-
   <h2 id="donnees"><span class="num">7</span>À propos des données</h2>
   <p>
-    <strong>Périmètre.</strong> Les dépenses et les ressources portent sur l'ensemble des régimes obligatoires, de base et complémentaires, y compris le Fonds de solidarité vieillesse, mais sans la retraite additionnelle
+    <strong>Périmètre.</strong> Les dépenses portent sur l'ensemble des régimes obligatoires, de base et complémentaires, y compris le Fonds de solidarité vieillesse, mais sans la retraite additionnelle
     de la fonction publique. L'épargne retraite individuelle ou d'entreprise n'est pas comptée. Les données de {y} peuvent encore être révisées.
+  </p>
+  <p>
+    <strong>Solde.</strong> Cette page ne présente pas le déficit ou l'excédent des retraites, car il dépend d'une convention : la façon de compter les sommes que l'État verse pour équilibrer le régime de ses fonctionnaires
+    et les régimes spéciaux. Le montant des dépenses ne dépend pas de ce choix. Le solde et ses projections figurent dans le <a href={URL_COR}>rapport du COR</a>.
   </p>
   <p>
     <strong>Projections.</strong> Elles datent de juin 2026 et tiennent compte de la suspension de la réforme de 2023. Elles ne comprennent pas les mesures de la
@@ -402,7 +376,7 @@ const toc = [
     sur les résidents de maisons de retraite. Plusieurs changements de méthode, en 1996 et en 2020 notamment, limitent les comparaisons dans le temps.
   </p>
   <p>
-    <strong>Sources.</strong> Les comptes, les projections et les indicateurs de niveau de vie viennent du <a href={URL_COR}>rapport annuel du Conseil d'orientation des retraites</a> (juin 2026), qui s'appuie sur
+    <strong>Sources.</strong> Les dépenses, les projections et les indicateurs de niveau de vie viennent du <a href={URL_COR}>rapport annuel du Conseil d'orientation des retraites</a> (juin 2026), qui s'appuie sur
     l'Insee, la Drees et les régimes. Le montant des pensions, l'âge de départ et le nombre de retraités viennent de la Drees
     (<a href={URL_DREES}>Les retraités et les retraites, édition 2026</a>). Les comparaisons européennes viennent d'Eurostat
     (<a href="https://ec.europa.eu/eurostat/databrowser/view/spr_exp_pens/default/table">spr_exp_pens</a> et

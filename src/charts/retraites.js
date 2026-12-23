@@ -5,7 +5,7 @@ import * as Plot from "@observablehq/plot";
 import { fmt } from "./format.js";
 import { PAYS, deflateur } from "./depenses-publiques.js";
 import { brancherBulle, reperes } from "./bulle.js";
-import { couleurPays, ecarter, evolutionEurope, nomCourt, pibMd, signe, VUE_EUROPE } from "./dette-deficit.js";
+import { couleurPays, ecarter, evolutionEurope, nomCourt, pibMd, VUE_EUROPE } from "./dette-deficit.js";
 
 const DIR = "/data/retraites";
 const COMPTES = `${DIR}/comptes.csv`;
@@ -88,15 +88,6 @@ export function comptesParAnnee(comptes) {
   for (const r of comptes) m.set(r.year, { ...(m.get(r.year) ?? { year: r.year, type: r.type }), [r.serie]: r.pct_pib });
   return [...m.values()].sort((a, b) => a.year - b.year);
 }
-
-const bulleComptes = (r) => ({
-  titre: `${r.year}${mentionProjete(r)}, en % du PIB`,
-  lignes: [
-    { nom: "Dépenses", couleur: ROUGE, valeurs: [pc1(r.depenses)] },
-    { nom: "Ressources", couleur: ACCENT, valeurs: [pc1(r.ressources)] },
-  ],
-  total: { nom: "Solde", valeurs: [`${signe(r.solde)} %`] },
-});
 
 // Dépenses de retraite en milliards d'euros courants et constants : part du PIB (COR) × PIB (Eurostat)
 export function depensesMd(comptes, pib) {
@@ -733,50 +724,51 @@ export const charts = [
   },
   {
     id: "retraites-projection",
-    title: "Dépenses et ressources d'ici 2070",
+    title: "Les dépenses de retraite d'ici 2070",
     subtitle: "Ensemble des régimes obligatoires, en pourcentage du PIB. En tirets : projection à législation inchangée.",
     data: COMPTES,
-    source: cor("figures 2.13 et 2.14"),
-    notes: "Scénario de référence : 1,45 enfant par femme, solde migratoire de 150 000 personnes par an, productivité en hausse de 0,7 % par an et chômage de 7 % à partir de 2040. Hors produits et charges financières. L'axe vertical ne part pas de zéro.",
+    source: cor("figure 2.13"),
+    notes: "Scénario de référence : 1,45 enfant par femme, solde migratoire de 150 000 personnes par an, productivité en hausse de 0,7 % par an et chômage de 7 % à partir de 2040.",
     plot: (rows, state, width = 800) => {
       const etroit = width < 600;
       const d = comptesParAnnee(rows);
-      const p = observeProjete(d).proj;
-      const f = d.at(-1);
+      const { obs, proj } = observeProjete(d);
+      const reperes = [obs.at(-1), proj.at(-1)];
       return {
         marginLeft: 44,
-        marginRight: etroit ? 92 : 120,
-        y: { grid: true, label: null, ticks: [11, 12, 13, 14, 15, 16], tickFormat: (v) => `${v} %`, domain: [11, 16] },
+        marginRight: 48,
+        y: { grid: true, label: null, tickFormat: (v) => `${v} %`, domain: [0, 18] },
         x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
         marks: [
-          Plot.areaY(p, { x: "year", y1: "ressources", y2: "depenses", fill: ROUGE, fillOpacity: 0.15 }),
-          ...courbe(d, { y: "depenses", stroke: ROUGE }),
-          ...courbe(d, { y: "ressources", stroke: ACCENT }),
-          Plot.text([f], { x: "year", y: "depenses", text: () => `Dépenses\n${fmt.pct(f.depenses)}`, textAnchor: "start", dx: 8, fill: ROUGE, fontWeight: 600 }),
-          Plot.text([f], { x: "year", y: "ressources", text: () => `Ressources\n${fmt.pct(f.ressources)}`, textAnchor: "start", dx: 8, fill: ACCENT, fontWeight: 600 }),
+          Plot.ruleY([0], { stroke: ENCRE }),
+          ...courbe(d, { y: "depenses", stroke: ACCENT }),
+          Plot.dot(reperes, { x: "year", y: "depenses", fill: ACCENT, r: 4 }),
+          Plot.text(reperes, { x: "year", y: "depenses", text: (r) => `${r.year} : ${fmt.pct(r.depenses)}`, dy: -16, fontWeight: 600 }),
         ],
-        bulle: { data: d, x: "year", y: "depenses", contenu: bulleComptes },
+        bulle: { data: d, x: "year", y: "depenses", contenu: (r) => ({
+          titre: `${r.year}${mentionProjete(r)}`,
+          lignes: [{ nom: "Dépenses, en % du PIB", couleur: ACCENT, valeurs: [pc1(r.depenses)] }],
+        }) },
       };
     },
   },
   {
     id: "retraites-sensibilite",
     title: "Et si les hypothèses changent ?",
-    subtitle: "Projection en 2070 quand une seule hypothèse change, en pourcentage du PIB.",
+    subtitle: "Dépenses de retraite en 2070 quand une seule hypothèse change, en pourcentage du PIB.",
     data: [SENSIBILITE, COMPTES],
     source: cor("figures 2.18 à 2.22 et chapitre 1"),
     notes: "Trait vertical : scénario de référence. Chaque ligne relie les résultats obtenus avec l'hypothèse basse et l'hypothèse haute, les autres restant inchangées. Dans la réalité, plusieurs hypothèses peuvent s'écarter en même temps.",
-    controls: [{ key: "mesure", options: [["solde", "Solde"], ["depenses", "Dépenses"]] }],
     plot: ([sens, comptes], state, width = 800) => {
       const etroit = width < 600;
       const y = Math.max(...sens.map((r) => r.year));
-      const ref = comptes.find((r) => r.serie === state.mesure && r.year === y).pct_pib;
-      const val = (h, n) => sens.find((r) => r.hypothese === h && r.niveau === n && r.mesure === state.mesure && r.year === y).pct_pib;
-      const f = state.mesure === "solde" ? (v) => `${signe(v)} %` : fmt.pct;
+      const ref = comptes.find((r) => r.serie === "depenses" && r.year === y).pct_pib;
+      const val = (h, n) => sens.find((r) => r.hypothese === h && r.niveau === n && r.year === y).pct_pib;
+      const f = fmt.pct;
       const d = Object.entries(HYPOTHESES).map(([h, [nom, bas, haut, centre]]) => ({ nom, bas, haut, centre, b: val(h, "basse"), h: val(h, "haute") }))
         .sort((a, b) => Math.abs(b.h - b.b) - Math.abs(a.h - a.b));
       const pts = d.flatMap((r) => [{ nom: r.nom, v: r.b, t: r.bas }, { nom: r.nom, v: r.h, t: r.haut }].map((p, i, l) => ({ ...p, gauche: p.v < l[1 - i].v })));
-      const dom = state.mesure === "solde" ? (etroit ? [-4.4, -0.4] : [-5.6, 0.8]) : etroit ? [13.2, 17.4] : [12, 18.6];
+      const dom = etroit ? [13.2, 17.4] : [12, 18.6];
       const texte = (gauche) => Plot.text(pts.filter((p) => p.gauche === gauche), { y: "nom", x: "v", text: (p) => (etroit ? f(p.v) : `${p.t.replace(" par femme", "")} : ${f(p.v)}`), dx: gauche ? -9 : 9, textAnchor: gauche ? "end" : "start" });
       return {
         marginLeft: 120,
@@ -795,7 +787,7 @@ export const charts = [
           texte(false),
         ],
         bulle: { data: d.map((r) => ({ ...r, ref })), x: "ref", y: "nom", pointeur: "y", contenu: (r) => ({
-          titre: `${r.nom} : ${state.mesure === "solde" ? "solde" : "dépenses"} en ${y}`,
+          titre: `${r.nom} : dépenses en ${y}`,
           lignes: [
             { nom: r.bas, valeurs: [f(r.b)] },
             { nom: `${r.centre} (référence)`, valeurs: [f(ref)], fort: true },

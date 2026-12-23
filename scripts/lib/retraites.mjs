@@ -58,10 +58,9 @@ export function cor({ P1, P2, P3, complement }) {
   const out = {};
   const OBS = /^Obs/, REF = /Ref/;
 
-  // Dépenses, ressources (figure 2.13) et solde (figure 2.14), en % du PIB
-  const f13 = series(feuille(P2, "Fig 2.13")), f14 = series(feuille(P2, "Fig 2.14"));
-  out["comptes.csv"] = csv("serie,year,type,pct_pib", [["depenses", f13, /^Dépenses/], ["ressources", f13, /^Ressources/], ["solde", f14, /EPR/]]
-    .flatMap(([nom, s, l]) => obsProj(cherche(s, l, OBS), s.filter((x) => REF.test(x.serie) && l.test(x.libelle))[0].valeurs, pct).map((r) => [nom, ...r])));
+  // Dépenses, en % du PIB (figure 2.13)
+  const f13 = series(feuille(P2, "Fig 2.13")), depenses = /^Dépenses/;
+  out["comptes.csv"] = csv("serie,year,type,pct_pib", obsProj(cherche(f13, depenses, OBS), f13.find((x) => REF.test(x.serie) && depenses.test(x.libelle)).valeurs, pct).map((r) => ["depenses", ...r]));
 
   // Cotisants et retraités, en millions, et leur rapport
   const c = series(feuille(complement, "Cotisants_Retraités"));
@@ -124,7 +123,7 @@ export function cor({ P1, P2, P3, complement }) {
     return a17.map((x, i) => [i, x]).filter(([, x]) => estAnnee(x)).map(([i, y]) => [g, +y, pct(+r[i])]);
   }));
 
-  // Dépenses et solde projetés selon les hypothèses (figures 2.18 à 2.22)
+  // Dépenses projetées selon les hypothèses (figures 2.18 à 2.22)
   const VARIANTES = [
     ["fecondite", "Fig 2.18", /haute/, /basse/], ["esperance-de-vie", "Fig 2.19", /EV haute/, /EV basse/],
     ["migrations", "Fig 2.20", /smi haut/, /smi bas/], ["chomage", "Fig 2.21", /C10/, /C5/], ["productivite", "Fig 2.22", /^0[.,]01/, /^0[.,]004/],
@@ -132,17 +131,9 @@ export function cor({ P1, P2, P3, complement }) {
   const lignes = [];
   for (const [h, nom, haut, bas] of VARIANTES) {
     const s = series(feuille(P2, nom));
-    for (const [mesure, l] of [["depenses", /^Dépenses/], ["solde", /^Solde/]]) {
-      for (const [niveau, re] of [["haute", haut], ["basse", bas]]) for (const [y, v] of cherche(s, l, re)) lignes.push([h, niveau, mesure, y, pct(v)]);
-    }
+    for (const [niveau, re] of [["haute", haut], ["basse", bas]]) for (const [y, v] of cherche(s, depenses, re)) lignes.push([h, niveau, "depenses", y, pct(v)]);
   }
   out["sensibilite.csv"] = csv("hypothese,niveau,mesure,year,pct_pib", lignes);
-
-  // Trois leviers d'équilibre, chacun utilisé seul (figure 2.24)
-  const s24 = series(feuille(P2, "Fig 2.24"));
-  const LEVIERS = [["pension", /pension moyenne relative des retraités nécessaire/, pct], ["age", /^2\.19b/, (v) => round(v, 3)], ["prelevement", /^2\.19c/, pct]];
-  out["leviers.csv"] = csv("levier,serie,year,value", LEVIERS.flatMap(([k, l, f]) => [["reference", REF], ["equilibre", /équilibre$/]]
-    .flatMap(([nom, re]) => [...cherche(s24, l, re)].map(([y, v]) => [k, nom, y, f(v)]))));
   return out;
 }
 
