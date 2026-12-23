@@ -30,7 +30,8 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-function remplir(bulle, { titre, colonnes, lignes, total }) {
+// Écrit le contenu (voir le format en tête de fichier) dans une bulle.
+export function remplir(bulle, { titre, colonnes, lignes, total }) {
   const table = el("table");
   if (colonnes) {
     const tr = el("tr");
@@ -72,17 +73,18 @@ function placer(bulle, cible, repere) {
   bulle.style.top = `${haut}px`;
 }
 
-// Branche la bulle sur un graphique Plot déjà dessiné (Plot émet « input » quand le point survolé change).
+// Branche la bulle sur un graphique Plot déjà dessiné, ou sur l'élément qui le contient
+// (Plot émet « input » quand le point survolé change). `cible` doit être en position: relative.
 export function brancherBulle(cible, figure, { contenu }) {
   const bulle = el("div", "bulle");
   bulle.hidden = true;
   cible.append(bulle);
-  figure.addEventListener("input", () => {
+  figure.addEventListener("input", ({ target }) => {
     // Attendre que tous les repères soient redessinés avant de lire leur position
     requestAnimationFrame(() => {
       const repere = figure.querySelector(".bulle-repere circle");
-      if (figure.value == null || !repere) { bulle.hidden = true; return; }
-      remplir(bulle, contenu(figure.value));
+      if (target.value == null || !repere) { bulle.hidden = true; return; }
+      remplir(bulle, contenu(target.value));
       bulle.hidden = false;
       placer(bulle, cible, repere);
     });

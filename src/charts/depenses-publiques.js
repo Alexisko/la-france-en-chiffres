@@ -4,6 +4,7 @@
 import * as Plot from "@observablehq/plot";
 import { fmt } from "./format.js";
 import { drawTreemap, drawTable } from "./treemap.js";
+import { reperes, brancherBulle } from "./bulle.js";
 
 const DATA = "/data/depenses-publiques/cofog.csv";
 const DETAIL = "/data/depenses-publiques/cofog-detail.csv";
@@ -103,7 +104,7 @@ export function partDuPib(cofog, pib) {
   const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value]));
   return cofog
     .filter((r) => r.geo === "FR" && r.unit === "MIO_EUR" && gdp.has(r.year))
-    .map((r) => ({ cofog: r.cofog, year: r.year, status: r.status, value: (100 * r.value) / gdp.get(r.year) }));
+    .map((r) => ({ cofog: r.cofog, year: r.year, status: r.status, value: (100 * r.value) / gdp.get(r.year), md: r.value / 1000 }));
 }
 
 // Dépense totale de la France en Md€ courants et en Md€ constants (euros de l'année de base du déflateur)
@@ -145,6 +146,10 @@ const montant = (md) => (md >= 100 ? `${nf(0).format(md)} Md€` : md >= 1 ? `${
 const part = (p) => `${nf(p >= 1 ? 1 : 2).format(p)} %`;
 const signe = (x, f) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${f(Math.abs(x))}`;
 
+// Bulles : « 2025 (provisoire) » et parts à une décimale, pour que les colonnes s'alignent
+const annee = (r) => `${r.year}${r.status === "p" ? " (provisoire)" : ""}`;
+const pc1 = (v) => `${fmt.dec1(v)} %`;
+
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -176,8 +181,14 @@ export const charts = [
           Plot.dot([d[0], d.at(-1)], { x: "year", y: "constant", fill: ACCENT, r: 4 }),
           Plot.text(d.slice(-1), { x: "year", y: "constant", text: (r) => fmt.md(r.constant), dy: -14, textAnchor: "end", fontWeight: 600 }),
           Plot.text(d.slice(0, 1), { x: "year", y: "constant", text: (r) => fmt.md(r.constant), dy: -14, textAnchor: "start" }),
-          Plot.tip(d, Plot.pointerX({ x: "year", y: "constant", title: (r) => `${r.year}\n${fmt.md(r.constant)} en euros de ${base}\n${fmt.md(r.courant)} en euros courants` })),
         ],
+        bulle: { data: d, x: "year", y: "constant", contenu: (r) => ({
+          titre: annee(r),
+          lignes: [
+            { nom: `En euros de ${base}`, valeurs: [fmt.md(r.constant)], fort: true },
+            { nom: "En euros courants", valeurs: [fmt.md(r.courant)] },
+          ],
+        }) },
       };
     },
   },
@@ -190,6 +201,7 @@ export const charts = [
     notes: "Le pic de 2020 reflète à la fois la hausse des dépenses liées au Covid-19 (chômage partiel, fonds de solidarité) et la chute du PIB.",
     plot: (rows) => {
       const d = rows.filter((r) => r.geo === "FR" && r.unit === "PC_GDP");
+      const euros = new Map(rows.filter((r) => r.geo === "FR" && r.unit === "MIO_EUR").map((r) => [r.year, r.value]));
       const peak = d.reduce((a, b) => (b.value > a.value ? b : a));
       return {
         marginLeft: 50,
@@ -201,8 +213,14 @@ export const charts = [
           Plot.dot([peak, d.at(-1)], { x: "year", y: "value", fill: ACCENT, r: 4 }),
           Plot.text([peak], { x: "year", y: "value", text: (r) => `${r.year} : ${fmt.pct(r.value)}`, dy: -14 }),
           Plot.text(d.slice(-1), { x: "year", y: "value", text: (r) => `${r.year} : ${fmt.pct(r.value)}`, dy: 18, textAnchor: "end" }),
-          Plot.tip(d, Plot.pointerX({ x: "year", y: "value", title: (r) => `${r.year}\n${fmt.pct(r.value)} du PIB` })),
         ],
+        bulle: { data: d, x: "year", y: "value", contenu: (r) => ({
+          titre: annee(r),
+          lignes: [
+            { nom: "Part du PIB", valeurs: [pc1(r.value)], fort: true },
+            { nom: "Montant, en euros courants", valeurs: [fmt.md(euros.get(r.year) / 1000)] },
+          ],
+        }) },
       };
     },
   },
@@ -297,8 +315,14 @@ export const charts = [
             Plot.lineY(s, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 2 }),
             Plot.dot(s.slice(-1), { x: "year", y: "value", fill: ACCENT, r: 3 }),
             Plot.text(s.slice(-1), { x: "year", y: "value", text: (r) => `${fmt.dec1(r.value)} %`, dy: -12, textAnchor: "end", fontSize: 11 }),
-            Plot.tip(s, Plot.pointerX({ x: "year", y: "value", title: (r) => `${r.year} : ${fmt.pct(r.value)} du PIB` })),
           ],
+          bulle: { data: s, x: "year", y: "value", contenu: (r) => ({
+            titre: `${fonction.replace(/ \(.*\)/, "")}, ${annee(r)}`,
+            lignes: [
+              { nom: "Part du PIB", valeurs: [pc1(r.value)], fort: true },
+              { nom: "Montant, en euros courants", valeurs: [montant(r.md)] },
+            ],
+          }) },
         };
       });
     },
@@ -321,15 +345,16 @@ export const charts = [
       const total = new Map(fr(cofog, "MIO_EUR", "TOTAL").map((r) => [r.year, r.value]));
       const gdp = new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value]));
       const { base, index } = deflateur(pib);
-      const vue = {
+      const vues = {
         constant: { f: (r) => ((r.value / 1000) * 100) / index.get(r.year), fmt: montant, unite: `Md€ de ${base}`, ok: (r) => index.has(r.year) },
         pib: { f: (r) => (100 * r.value) / gdp.get(r.year), fmt: part, unite: "% du PIB", ok: (r) => gdp.has(r.year) },
         part: { f: (r) => (100 * r.value) / total.get(r.year), fmt: part, unite: "% de la dépense publique", ok: (r) => total.has(r.year) },
-      }[state.unite];
+      };
+      const vue = vues[state.unite];
       const d = brut
         .filter((r) => r.value != null && vue.ok(r))
         .sort((a, b) => a.year - b.year)
-        .map((r) => ({ year: r.year, v: vue.f(r), md: r.value / 1000, status: r.status }));
+        .map((r) => ({ year: r.year, v: vue.f(r), md: r.value / 1000, value: r.value, status: r.status }));
 
       const wrap = el("div", "explorer");
       if (d.length < 2) {
@@ -353,10 +378,7 @@ export const charts = [
           Plot.dot([a, b], { x: "year", y: "v", fill: ACCENT, r: 4 }),
           Plot.text([a], { x: "year", y: "v", text: (r) => vue.fmt(r.v), dy: -14, textAnchor: "start" }),
           Plot.text([b], { x: "year", y: "v", text: (r) => vue.fmt(r.v), dy: -14, textAnchor: "end", fontWeight: 600 }),
-          Plot.tip(d, Plot.pointerX({
-            x: "year", y: "v",
-            title: (r) => `${r.year}${r.status === "p" ? " (provisoire)" : ""}\n${vue.fmt(r.v)}${state.unite === "constant" ? "" : ` · ${montant(r.md)} courants`}`,
-          })),
+          ...reperes({ data: d, x: "year", y: "v" }),
         ],
       });
 
@@ -371,7 +393,20 @@ export const charts = [
         ` : ${vue.fmt(a.v)} en ${a.year}, ${vue.fmt(b.v)} en ${b.year}, ${evol}. `,
         `En ${b.year}, ${code.length === 4 ? "cette fonction" : "cette sous-fonction"} représentait ${part(poids)} de la dépense publique.`,
       );
-      wrap.append(resume, svg);
+      const zone = el("div", "explorer-plot");
+      zone.append(svg);
+      wrap.append(resume, zone);
+
+      // Bulle : la même année dans toutes les unités, celle du graphique en gras
+      const unites = { constant: `En euros de ${base}`, pib: "Part du PIB", part: "Part de la dépense publique" };
+      brancherBulle(zone, svg, {
+        contenu: (r) => {
+          const lignes = Object.entries(unites).filter(([k]) => vues[k].ok(r))
+            .map(([k, nom]) => ({ nom, valeurs: [vues[k].fmt(vues[k].f(r))], fort: k === state.unite }));
+          lignes.splice(1, 0, { nom: "En euros courants", valeurs: [montant(r.md)] });
+          return { titre: annee(r), lignes };
+        },
+      });
       return wrap;
     },
   },
