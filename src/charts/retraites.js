@@ -128,9 +128,6 @@ const GROUPES_COURT = {
   transferts: "Transferts sociaux",
   subventions: "Subventions",
 };
-const COULEURS_GROUPES = {
-  cotisations: "#1f4e9c", impots: "#c98a1e", "etat-employeur": "#2f8f80", transferts: "#7c6fd0", subventions: "#8a6a4a", autres: "#8b93a0",
-};
 // Libellés du COR → libellés lisibles
 const POSTES = [
   [/employeurs/, "Employeurs"], [/non-salariés/, "Travailleurs indépendants"], [/Cotisations salariés/, "Salariés"],
@@ -270,7 +267,7 @@ export const charts = [
       const total = groupes.reduce((s, g) => s + g.total, 0);
       if (state.vue === "tableau") {
         return drawTable(
-          { name: "Total", children: groupes.map((g) => ({ name: g.nom, color: COULEURS_GROUPES[g.groupe], children: g.postes.map((p) => ({ name: p.nom, value: p.v })) })) },
+          { name: "Total", children: groupes.map((g) => ({ name: g.nom, children: g.postes.map((p) => ({ name: p.nom, value: p.v })) })) },
           { format: md1, total, labels: { head: "Ressource" }, unitLabel: `Md€ (${rows[0].year})` },
         );
       }
@@ -289,7 +286,8 @@ export const charts = [
         x: { axis: null, domain: [0, max] },
         y: { label: null, tickSize: 0, domain: d.map((r) => r.label), padding: 0.3 },
         marks: [
-          Plot.barX(d, { y: "label", x: "total", fill: (r) => COULEURS_GROUPES[r.groupe] }),
+          Plot.barX(d, { y: "label", x: "total", fill: ACCENT }),
+          Plot.ruleX([0], { stroke: ENCRE }),
           Plot.text(d, { y: "label", x: "total", text: (r) => (etroit ? md1(r.total) : `${md1(r.total)} · ${pctInt((100 * r.total) / total)}`), dx: 5, textAnchor: "start" }),
         ],
       }, { data: d, x: "total", y: "label", pointeur: "y", contenu: (r) => ({

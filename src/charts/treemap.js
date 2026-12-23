@@ -99,9 +99,13 @@ export function drawTable(tree, { format, total, unitLabel, labels = {} }) {
     const gv = sum(g);
     const tr = el("tr", "tm-table-group");
     const name = el("td");
-    const s = el("i", "tm-swatch");
-    s.style.background = g.color;
-    name.append(s, g.name);
+    // Pastille seulement si le groupe a une couleur
+    if (g.color) {
+      const s = el("i", "tm-swatch");
+      s.style.background = g.color;
+      name.append(s);
+    }
+    name.append(g.name);
     tr.append(name, el("td", "num", format(gv)), el("td", "num", pct(gv)));
     body.append(tr);
     for (const c of [...g.children].sort((a, b) => b.value - a.value)) {
