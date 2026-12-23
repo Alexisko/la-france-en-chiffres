@@ -194,6 +194,7 @@ function barresEurope(pc, { width, format, seuil }) {
     y: { label: null, domain: d.map((r) => r.pays) },
     marks: [
       Plot.barX(d, { y: "pays", x: "value", fill: couleurPays }),
+      Plot.ruleX([0], { stroke: ENCRE }),
       seuil == null ? null : Plot.ruleX([seuil], { stroke: ROUGE, strokeDasharray: "3 3" }),
       Plot.text(d, { y: "pays", x: "value", text: (r) => format(r.value), dx: 4, textAnchor: "start", stroke: "var(--bg)", strokeWidth: 4, fill: ENCRE }),
     ],
@@ -495,6 +496,7 @@ export const charts = [
         y: { label: null, domain: d.map((r) => r.label) },
         marks: [
           Plot.barX(d, { y: "label", x: "ensemble", fill: (r) => (r.court === "Ensemble" ? ACCENT : MUTED) }),
+          Plot.ruleX([0], { stroke: ENCRE }),
           Plot.text(d, { y: "label", x: "ensemble", text: (r) => euros(r.ensemble), dx: 4, textAnchor: "start" }),
         ],
         bulle: { data: d, x: "ensemble", y: "label", pointeur: "y", contenu: (r) => ({
