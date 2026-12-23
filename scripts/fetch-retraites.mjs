@@ -2,7 +2,7 @@
 //
 // Usage : npm run data:retraites
 // Sources :
-//   COR, rapport annuel de juin 2026 (classeurs de données)  → comptes, ressources, projections, démographie, niveau de vie…
+//   COR, rapport annuel de juin 2026 (classeurs de données)  → comptes, projections, démographie, niveau de vie…
 //   Drees, « Les retraités et les retraites », édition 2026  → pensions, régimes, distribution, âge de départ, effectifs
 //   Eurostat spr_exp_pens et ilc_pnp2                         → europe.csv
 //   OCDE, Panorama des pensions (DF_PAG)                       → ocde.csv

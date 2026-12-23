@@ -6,11 +6,9 @@ import { fmt } from "./format.js";
 import { PAYS, deflateur } from "./depenses-publiques.js";
 import { brancherBulle, reperes } from "./bulle.js";
 import { couleurPays, ecarter, evolutionEurope, nomCourt, pibMd, signe, VUE_EUROPE } from "./dette-deficit.js";
-import { drawTable } from "./treemap.js";
 
 const DIR = "/data/retraites";
 const COMPTES = `${DIR}/comptes.csv`;
-const RESSOURCES = `${DIR}/ressources.csv`;
 const COTISANTS = `${DIR}/cotisants-retraites.csv`;
 const DEMOGRAPHIE = `${DIR}/rapport-demographique.csv`;
 const PENSIONS = `${DIR}/pensions.csv`;
@@ -45,7 +43,6 @@ const euros = (v) => `${fmt.int(v)} €`;
 const millions = (v) => `${fmt.dec1(v)} millions`;
 const ans = (v) => `${fmt.dec1(v)} ans`;
 const pc1 = (v) => `${fmt.dec1(v)} %`;
-const md1 = (v) => (v >= 9.95 ? fmt.md(v) : `${fmt.dec1(v)} Md€`);
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -112,41 +109,6 @@ export function depensesMd(comptes, pib) {
       return { ...r, courant, constant: courant * (100 / index.get(r.year)) };
     }),
   };
-}
-
-export const GROUPES = {
-  cotisations: "Cotisations",
-  impots: "Impôts et taxes affectés",
-  "etat-employeur": "Contribution d'équilibre de l'État pour ses agents",
-  transferts: "Transferts d'autres organismes sociaux",
-  subventions: "Subventions aux régimes spéciaux",
-  autres: "Autres produits",
-};
-const GROUPES_COURT = {
-  ...GROUPES,
-  impots: "Impôts et taxes",
-  "etat-employeur": "État, pour ses agents",
-  transferts: "Transferts sociaux",
-  subventions: "Subventions",
-};
-// Libellés du COR → libellés lisibles
-const POSTES = [
-  [/employeurs/, "Employeurs"], [/non-salariés/, "Travailleurs indépendants"], [/Cotisations salariés/, "Salariés"],
-  [/opérateurs/, "Employeurs publics rattachés à l'État"], [/équilibre \(dont/, "Contribution d'équilibre de l'État"], [/^CSG/, "CSG"],
-  [/revenus d'activité/, "Forfait social et taxe sur les salaires"], [/consommation/, "TVA et taxes sur la consommation"], [/Autres ITAF/, "Autres impôts et taxes"],
-  [/CNAF/, "Branche famille (Cnaf)"], [/Unédic/, "Assurance chômage (Unédic)"], [/Autres transferts/, "Autres transferts"],
-  [/Subventions/, "Subventions aux régimes spéciaux"], [/financiers/, "Produits financiers"], [/Autres produits/, "Autres produits"],
-];
-const nomPoste = (p) => POSTES.find(([re]) => re.test(p))?.[1] ?? p;
-const EXPLICATIONS = {
-  "etat-employeur": "Pour le régime de ses fonctionnaires et militaires",
-  subventions: "SNCF, RATP, mines, marins…",
-};
-export function ressourcesParGroupe(rows) {
-  return Object.keys(GROUPES).map((g) => {
-    const postes = rows.filter((r) => r.groupe === g).map((r) => ({ nom: nomPoste(r.poste), v: r.milliards_eur })).sort((a, b) => b.v - a.v);
-    return { groupe: g, nom: GROUPES[g], total: postes.reduce((s, r) => s + r.v, 0), postes };
-  }).sort((a, b) => b.total - a.total);
 }
 
 const REGIMES_NOMS = [
@@ -320,89 +282,6 @@ export const charts = [
       return state.vue === "evolution"
         ? evolutionEurope(pc, { width, domain: [0, 20], format: pc1, ticks: (v) => `${v} %` })
         : barresEurope(pc, { width, format: pc1 });
-    },
-  },
-  {
-    id: "retraites-ressources",
-    title: "Qui finance les retraites",
-    subtitle: "Ressources de l'ensemble des régimes obligatoires en 2025, en milliards d'euros.",
-    data: RESSOURCES,
-    source: cor("tableau 2.2"),
-    notes: "Survolez ou touchez une barre pour voir ce qu'elle contient. Le total comprend les produits financiers, exclus des autres graphiques de la page. La contribution de l'État employeur et les subventions aux régimes spéciaux sont fixées chaque année de façon à équilibrer ces régimes.",
-    controls: [{ key: "vue", options: [["barres", "Graphique"], ["tableau", "Tableau"]] }],
-    render: (rows, { width, state }) => {
-      const groupes = ressourcesParGroupe(rows);
-      const total = groupes.reduce((s, g) => s + g.total, 0);
-      if (state.vue === "tableau") {
-        return drawTable(
-          { name: "Total", children: groupes.map((g) => ({ name: g.nom, children: g.postes.map((p) => ({ name: p.nom, value: p.v })) })) },
-          { format: md1, total, labels: { head: "Ressource" }, unitLabel: `Md€ (${rows[0].year})` },
-        );
-      }
-      const etroit = width < 600;
-      const mL = etroit ? 142 : 330, mR = etroit ? 62 : 120;
-      const max = groupes[0].total;
-      const d = groupes.map((g) => ({ ...g, label: etroit ? GROUPES_COURT[g.groupe] : g.nom }));
-      return dessiner({
-        width,
-        height: 30 + d.length * 46,
-        marginLeft: mL,
-        marginRight: mR,
-        marginTop: 6,
-        marginBottom: 6,
-        style: { fontSize: etroit ? "12px" : "13px" },
-        x: { axis: null, domain: [0, max] },
-        y: { label: null, tickSize: 0, domain: d.map((r) => r.label), padding: 0.3 },
-        marks: [
-          Plot.barX(d, { y: "label", x: "total", fill: ACCENT }),
-          Plot.ruleX([0], { stroke: ENCRE }),
-          Plot.text(d, { y: "label", x: "total", text: (r) => (etroit ? md1(r.total) : `${md1(r.total)} · ${pctInt((100 * r.total) / total)}`), dx: 5, textAnchor: "start" }),
-        ],
-      }, { data: d, x: "total", y: "label", pointeur: "y", contenu: (r) => ({
-        titre: r.nom,
-        lignes: r.postes.length > 1 ? r.postes.map((p) => ({ nom: p.nom, valeurs: [md1(p.v)] })) : [{ nom: EXPLICATIONS[r.groupe], valeurs: [""] }],
-        total: { nom: `Total (${pctInt((100 * r.total) / total)} des ressources)`, valeurs: [md1(r.total)] },
-      }) });
-    },
-  },
-  {
-    id: "retraites-solde",
-    title: "Dépenses, ressources et solde",
-    subtitle: "Ensemble des régimes obligatoires, en pourcentage du PIB.",
-    data: COMPTES,
-    source: cor("figures 2.13 et 2.14"),
-    notes: "Dans la vue « Dépenses et ressources », l'axe vertical ne part pas de zéro, pour rendre l'écart lisible. Hors produits et charges financières. Convention conforme à la loi : les contributions de l'État équilibrent chaque année les régimes de la fonction publique d'État et les régimes spéciaux, dont le solde est donc nul par construction.",
-    controls: [{ key: "vue", options: [["niveaux", "Dépenses et ressources"], ["solde", "Solde"]] }],
-    plot: (rows, state, width = 800) => {
-      const etroit = width < 600;
-      const d = comptesParAnnee(rows).filter((r) => r.type === "obs");
-      if (state.vue === "solde") {
-        return {
-          marginLeft: 54,
-          y: { grid: true, label: null, tickFormat: (v) => `${fmt.dec1(v).replace("-", "−")} %`, domain: [-1, 0.6] },
-          x: { label: null, tickFormat: fmt.year, ticks: etroit ? 5 : undefined },
-          marks: [
-            Plot.rectY(d, { x1: (r) => r.year - 0.4, x2: (r) => r.year + 0.4, y: "solde", fill: (r) => (r.solde >= 0 ? HOMMES : ROUGE) }),
-            Plot.ruleY([0], { stroke: ENCRE }),
-          ],
-          bulle: { data: d, x: "year", y: "solde", contenu: bulleComptes },
-        };
-      }
-      const f = d.at(-1);
-      return {
-        marginLeft: 44,
-        marginRight: etroit ? 92 : 120,
-        y: { grid: true, label: null, ticks: [11, 12, 13, 14, 15], tickFormat: (v) => `${v} %`, domain: [11, 15] },
-        x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
-        marks: [
-          Plot.differenceY(d, { x: "year", y1: "ressources", y2: "depenses", positiveFill: ROUGE, negativeFill: HOMMES, fillOpacity: 0.2, stroke: "none" }),
-          Plot.lineY(d, { x: "year", y: "depenses", stroke: ROUGE, strokeWidth: 2.5 }),
-          Plot.lineY(d, { x: "year", y: "ressources", stroke: ACCENT, strokeWidth: 2.5 }),
-          Plot.text([f], { x: "year", y: "depenses", text: () => `Dépenses\n${fmt.pct(f.depenses)}`, textAnchor: "start", dx: 8, dy: -10, fill: ROUGE, fontWeight: 600 }),
-          Plot.text([f], { x: "year", y: "ressources", text: () => `Ressources\n${fmt.pct(f.ressources)}`, textAnchor: "start", dx: 8, dy: 14, fill: ACCENT, fontWeight: 600 }),
-        ],
-        bulle: { data: d, x: "year", y: "depenses", contenu: bulleComptes },
-      };
     },
   },
   {
@@ -858,7 +737,7 @@ export const charts = [
     subtitle: "Ensemble des régimes obligatoires, en pourcentage du PIB. En tirets : projection à législation inchangée.",
     data: COMPTES,
     source: cor("figures 2.13 et 2.14"),
-    notes: "Scénario de référence : 1,45 enfant par femme, solde migratoire de 150 000 personnes par an, productivité en hausse de 0,7 % par an et chômage de 7 % à partir de 2040. L'axe vertical ne part pas de zéro.",
+    notes: "Scénario de référence : 1,45 enfant par femme, solde migratoire de 150 000 personnes par an, productivité en hausse de 0,7 % par an et chômage de 7 % à partir de 2040. Hors produits et charges financières. L'axe vertical ne part pas de zéro.",
     plot: (rows, state, width = 800) => {
       const etroit = width < 600;
       const d = comptesParAnnee(rows);

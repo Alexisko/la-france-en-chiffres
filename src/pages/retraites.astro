@@ -6,7 +6,7 @@ import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
 import { signe } from "../charts/dette-deficit.js";
-import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, ressourcesParGroupe, URL_COR, URL_DREES, URL_OCDE } from "../charts/retraites.js";
+import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE } from "../charts/retraites.js";
 
 const D = "/data/retraites";
 const lire = (f) => readCsv(`${D}/${f}.csv`);
@@ -45,20 +45,7 @@ const iDep = rDep.findIndex((r) => r.geo === "FR"), iRev = rRev.findIndex((r) =>
 const devantDep = rDep.slice(0, iDep).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
 const devantRev = rRev.slice(0, iRev).map((r) => `${avecArticle(r.geo)} (${pctInt(r.value)})`);
 
-// 2. Financement
-const ressources = lire("ressources");
-const groupes = ressourcesParGroupe(ressources);
-const totRes = groupes.reduce((s, g) => s + g.total, 0);
-const g = (k) => groupes.find((x) => x.groupe === k);
-const poste = (re) => ressources.find((r) => re.test(r.poste)).milliards_eur;
-const parts = lire("ressources-parts");
-const [p0, p1] = [Math.min(...parts.map((r) => r.year)), Math.max(...parts.map((r) => r.year))];
-const part = (re, a) => parts.find((r) => re.test(r.poste) && r.year === a).part;
-const gdp = pib.find((r) => r.unit === "CP_MEUR" && r.year === y).value / 1000;
-const soldeMd = (c1.solde / 100) * gdp;
-const deficits = observes.filter((r) => r.solde < -0.05 && r.year >= 2009 && r.year <= 2020).length;
-
-// 3. Démographie
+// 2. Démographie
 const cot = lire("cotisants-retraites");
 const co = (a) => cot.find((r) => r.year === a);
 const cot0 = cot[0], cotFin = cot.at(-1), cotObs = cot.filter((r) => r.type === "obs").at(-1);
@@ -68,7 +55,7 @@ const dem0 = demo[0], demFin = demo.at(-1);
 const eff = lire("effectifs");
 const e0 = eff[0], e1 = eff.at(-1);
 
-// 4. Pensions
+// 3. Pensions
 const pensions = lire("pensions");
 const p = (sexe, a) => pensions.find((r) => r.sexe === sexe && r.year === a);
 const [yp0, yp] = [Math.min(...pensions.map((r) => r.year)), Math.max(...pensions.map((r) => r.year))];
@@ -80,7 +67,7 @@ const sur3000 = (s) => distrib.filter((r) => r.borne_sup > 3000).reduce((a, r) =
 const reg = lire("regimes");
 const regime = (court, carriere = "toutes") => pensionsParRegime(reg, carriere).find((r) => r.court === court);
 
-// 5. Niveau de vie
+// 4. Niveau de vie
 const niv = lire("niveau-de-vie");
 const nObs = niv.filter((r) => r.type === "obs");
 const n0 = nObs[0], n1 = nObs.at(-1), nMax = nObs.reduce((a, b) => (b.rapport > a.rapport ? b : a)), nFin = niv.at(-1);
@@ -92,7 +79,7 @@ const ypv = Math.max(...pauv.map((r) => r.year));
 const pv = (k, a = ypv) => pauv.find((r) => r.groupe === k && r.year === a).taux;
 const pvMin = pauv.filter((r) => r.groupe === "retraites").reduce((a, b) => (b.taux < a.taux ? b : a));
 
-// 6. Âges
+// 5. Âges
 const dep = lire("age-depart");
 const ad = (s, a) => dep.find((r) => r.sexe === s && r.year === a).age;
 const ya = Math.max(...dep.map((r) => r.year));
@@ -120,7 +107,7 @@ const place = (n, adj) => (n === 1 ? `le plus ${adj}` : `le ${ordinal(n)} plus $
 const [dureeH, dureeF] = ["hommes", "femmes"].map((s) => rangOcde("duree", s, -1));
 const ecartsFuturs = paysOcde.filter((r) => r["age-futur|hommes"] !== r["age-futur|femmes"]).map((r) => r.nom);
 
-// 7. Projections
+// 6. Projections
 const fin = comptes.at(-1);
 const sens = lire("sensibilite");
 const se = (h, n, m = "solde") => sens.find((r) => r.hypothese === h && r.niveau === n && r.mesure === m && r.year === fin.year).pct_pib;
@@ -136,38 +123,34 @@ const toc = [
     { id: "depenses", label: "1.1 Montant et évolution" },
     { id: "depenses-europe", label: "1.2 Comparaison européenne" },
   ] },
-  { id: "financement", label: "2. Qui paie", children: [
-    { id: "ressources", label: "2.1 Les ressources" },
-    { id: "solde", label: "2.2 Déficit ou excédent" },
+  { id: "demographie", label: "2. Actifs et retraités" },
+  { id: "pensions", label: "3. Combien touchent les retraités", children: [
+    { id: "pension-moyenne", label: "3.1 La pension moyenne" },
+    { id: "repartition", label: "3.2 Petites et grandes pensions" },
+    { id: "regimes", label: "3.3 Selon le régime" },
   ] },
-  { id: "demographie", label: "3. Actifs et retraités" },
-  { id: "pensions", label: "4. Combien touchent les retraités", children: [
-    { id: "pension-moyenne", label: "4.1 La pension moyenne" },
-    { id: "repartition", label: "4.2 Petites et grandes pensions" },
-    { id: "regimes", label: "4.3 Selon le régime" },
+  { id: "niveau-de-vie", label: "4. Le niveau de vie des retraités", children: [
+    { id: "niveau", label: "4.1 Par rapport à la population" },
+    { id: "pauvrete", label: "4.2 La pauvreté" },
+    { id: "revenu-europe", label: "4.3 Comparaison européenne" },
   ] },
-  { id: "niveau-de-vie", label: "5. Le niveau de vie des retraités", children: [
-    { id: "niveau", label: "5.1 Par rapport à la population" },
-    { id: "pauvrete", label: "5.2 La pauvreté" },
-    { id: "revenu-europe", label: "5.3 Comparaison européenne" },
+  { id: "age", label: "5. À quel âge part-on", children: [
+    { id: "age-depart", label: "5.1 L'âge de départ" },
+    { id: "age-legal", label: "5.2 L'âge légal et la suspension de la réforme" },
+    { id: "duree", label: "5.3 Le temps passé à la retraite" },
+    { id: "age-normal-ocde", label: "5.4 L'âge normal dans d'autres pays" },
+    { id: "age-effectif-ocde", label: "5.5 L'âge effectif dans d'autres pays" },
+    { id: "duree-ocde", label: "5.6 Le temps de retraite dans d'autres pays" },
   ] },
-  { id: "age", label: "6. À quel âge part-on", children: [
-    { id: "age-depart", label: "6.1 L'âge de départ" },
-    { id: "age-legal", label: "6.2 L'âge légal et la suspension de la réforme" },
-    { id: "duree", label: "6.3 Le temps passé à la retraite" },
-    { id: "age-normal-ocde", label: "6.4 L'âge normal dans d'autres pays" },
-    { id: "age-effectif-ocde", label: "6.5 L'âge effectif dans d'autres pays" },
-    { id: "duree-ocde", label: "6.6 Le temps de retraite dans d'autres pays" },
+  { id: "avenir", label: `6. Et d'ici ${fin.year} ?`, children: [
+    { id: "projection", label: "6.1 La projection de référence" },
+    { id: "hypotheses", label: "6.2 Le poids des hypothèses" },
+    { id: "leviers", label: "6.3 Les leviers" },
   ] },
-  { id: "avenir", label: `7. Et d'ici ${fin.year} ?`, children: [
-    { id: "projection", label: "7.1 La projection de référence" },
-    { id: "hypotheses", label: "7.2 Le poids des hypothèses" },
-    { id: "leviers", label: "7.3 Les leviers" },
-  ] },
-  { id: "donnees", label: "8. À propos des données" },
+  { id: "donnees", label: "7. À propos des données" },
 ];
 ---
-<Base title="Retraites" description={`Les retraites représentent ${fmt.pct(c1.depenses)} du PIB en ${y}. Financement, montant des pensions, niveau de vie, âge de départ et projections.`}>
+<Base title="Retraites" description={`Les retraites représentent ${fmt.pct(c1.depenses)} du PIB en ${y}. Montant des pensions, niveau de vie, âge de départ et projections.`}>
   <h1>Retraites</h1>
   <p class="lede">
     En {y}, les régimes de retraite ont dépensé <strong>{fmt.md(m1.courant)}</strong>, soit <strong>{fmt.pct(c1.depenses)} du PIB</strong> et
@@ -180,7 +163,7 @@ const toc = [
 
   <p>
     Le système français fonctionne surtout <strong>par répartition</strong> : les cotisations et les impôts prélevés une année servent à payer les
-    pensions de la même année. Son équilibre dépend donc du nombre de cotisants et de retraités, du niveau des pensions et des prélèvements.
+    pensions de la même année. Le poids des retraites dépend donc surtout du nombre d'actifs et de retraités, et du niveau des pensions.
   </p>
 
   <h2 id="cout"><span class="num">1</span>Ce que coûtent les retraites</h2>
@@ -211,34 +194,7 @@ const toc = [
   </p>
   <Chart id="retraites-europe-depenses" />
 
-  <h2 id="financement"><span class="num">2</span>Qui paie</h2>
-
-  <h3 id="ressources"><span class="num">2.1</span>Les ressources</h3>
-  <p>
-    Les cotisations apportent {fmt.md(g("cotisations").total)} en {y}, soit {pctInt((100 * g("cotisations").total) / totRes)} des ressources. Les employeurs en versent
-    {fmt.md(poste(/employeurs/))} et les salariés {fmt.md(poste(/Cotisations salariés/))}. Viennent ensuite les impôts et taxes affectés aux retraites ({fmt.md(g("impots").total)}),
-    dont la CSG, puis la contribution que l'État verse comme employeur pour équilibrer le régime de ses fonctionnaires et militaires ({fmt.md(g("etat-employeur").total)}).
-  </p>
-  <p>
-    La part des cotisations, hors contribution de l'État, est la même qu'en {p0} : {pctInt(part(/^Cotisations sociales/, p1))}.
-    Celle des impôts affectés a doublé, de {pctInt(part(/^ITAF/, p0))} à {pctInt(part(/^ITAF/, p1))}, pendant que les transferts d'autres organismes et la contribution de l'État reculaient.
-  </p>
-  <Chart id="retraites-ressources" />
-
-  <h3 id="solde"><span class="num">2.2</span>Déficit ou excédent</h3>
-  <p>
-    En {y}, il manque {fmt.dec1(Math.abs(soldeMd))} Md€ au système de retraite, soit {fmt.pct(Math.abs(c1.solde))} du PIB, hors produits financiers. Le système a été en déficit après la crise de 2008,
-    jusqu'à {fmt.pct(Math.abs(an(2010).solde))} du PIB en 2010, puis proche de l'équilibre de 2021 à 2023, avant de repasser en déficit.
-  </p>
-  <p>
-    Ce solde <strong>dépend d'une convention</strong>. Chaque année, l'État verse ce qu'il faut pour équilibrer le régime de ses fonctionnaires
-    ({fmt.md(g("etat-employeur").total)}) et les régimes spéciaux ({fmt.md(g("subventions").total)}). Ces régimes ont donc un solde nul par construction,
-    et ces versements comptent comme des ressources, alors qu'ils pèsent sur le budget de l'État. D'autres conventions, qui traitent ces versements
-    autrement, donnent un solde différent. Le montant total des dépenses, lui, ne dépend pas de ce choix.
-  </p>
-  <Chart id="retraites-solde" />
-
-  <h2 id="demographie"><span class="num">3</span>Actifs et retraités</h2>
+  <h2 id="demographie"><span class="num">2</span>Actifs et retraités</h2>
   <p>
     Le nombre de retraités est passé de {millions(e0.ensemble / 1000)} fin {e0.year} à {millions(e1.ensemble / 1000)} fin {e1.year}. Le nombre de cotisants augmente aussi, mais moins vite :
     on comptait {fmt.dec1(cot0.rapport)} cotisants pour un retraité en {cot0.year}, et {fmt.dec1(cotObs.rapport)} en {cotObs.year}.
@@ -250,9 +206,9 @@ const toc = [
   </p>
   <Chart id="retraites-cotisants" />
 
-  <h2 id="pensions"><span class="num">4</span>Combien touchent les retraités</h2>
+  <h2 id="pensions"><span class="num">3</span>Combien touchent les retraités</h2>
 
-  <h3 id="pension-moyenne"><span class="num">4.1</span>La pension moyenne</h3>
+  <h3 id="pension-moyenne"><span class="num">3.1</span>La pension moyenne</h3>
   <p>
     Fin {yp}, la pension personnelle est en moyenne de {euros(p("ensemble", yp).directe_brute)} bruts par mois, soit {euros(p("ensemble", yp).directe_nette)} nets. En ajoutant les
     pensions de réversion, versées après le décès du conjoint, on arrive à {euros(p("ensemble", yp).totale_nette)} nets.
@@ -265,7 +221,7 @@ const toc = [
   </p>
   <Chart id="retraites-pension-moyenne" />
 
-  <h3 id="repartition"><span class="num">4.2</span>Petites et grandes pensions</h3>
+  <h3 id="repartition"><span class="num">3.2</span>Petites et grandes pensions</h3>
   <p>
     Fin 2020, {pctInt(sous1000("femmes"))} des femmes et {pctInt(sous1000("hommes"))} des hommes avaient une pension personnelle inférieure ou égale à 1 000 € bruts par mois. À l'autre bout,
     {pctInt(sur3000("hommes"))} des hommes et {pctInt(sur3000("femmes"))} des femmes dépassaient 3 000 €. Une petite pension ne signifie pas toujours un faible niveau de vie : certains retraités n'ont travaillé
@@ -273,7 +229,7 @@ const toc = [
   </p>
   <Chart id="retraites-distribution" />
 
-  <h3 id="regimes"><span class="num">4.3</span>Selon le régime</h3>
+  <h3 id="regimes"><span class="num">3.3</span>Selon le régime</h3>
   <p>
     La pension moyenne va de {euros(regime("Exploitants agr.").ensemble)} pour les exploitants agricoles à {euros(regime("Prof. libérales").ensemble)} pour les professions libérales. Elle est de {euros(regime("Régime général").ensemble)} pour les
     retraités du régime général et de {euros(regime("État, civils").ensemble)} pour les fonctionnaires civils de l'État. Ces écarts ne mesurent pas la générosité
@@ -282,9 +238,9 @@ const toc = [
   </p>
   <Chart id="retraites-regimes" />
 
-  <h2 id="niveau-de-vie"><span class="num">5</span>Le niveau de vie des retraités</h2>
+  <h2 id="niveau-de-vie"><span class="num">4</span>Le niveau de vie des retraités</h2>
 
-  <h3 id="niveau"><span class="num">5.1</span>Par rapport à la population</h3>
+  <h3 id="niveau"><span class="num">4.1</span>Par rapport à la population</h3>
   <p>
     Pour comparer les situations, on regarde le <strong>niveau de vie</strong> : tous les revenus du ménage, après impôts et prestations, rapportés au nombre de personnes qui y vivent.
     En {n1.year}, celui des retraités est de {fmt.int(n1.rapport)} % de la moyenne de la population. En {n0.year}, il n'était que de {pctInt(n0.rapport)}.
@@ -307,7 +263,7 @@ const toc = [
   </p>
   <Chart id="retraites-niveau-de-vie" />
 
-  <h3 id="pauvrete"><span class="num">5.2</span>La pauvreté</h3>
+  <h3 id="pauvrete"><span class="num">4.2</span>La pauvreté</h3>
   <p>
     En {ypv}, {fmt.pct(pv("retraites"))} des retraités vivent sous le seuil de pauvreté, contre {fmt.pct(pv("ensemble"))} de l'ensemble de la population et {fmt.pct(pv("enfants"))} des moins de 18 ans.
     Le taux est plus élevé pour les femmes retraitées ({fmt.pct(pv("retraitees-femmes"))}) que pour les hommes ({fmt.pct(pv("retraites-hommes"))}). Il a augmenté depuis son point bas
@@ -315,16 +271,16 @@ const toc = [
   </p>
   <Chart id="retraites-pauvrete" />
 
-  <h3 id="revenu-europe"><span class="num">5.3</span>Comparaison européenne</h3>
+  <h3 id="revenu-europe"><span class="num">4.3</span>Comparaison européenne</h3>
   <p>
     En France, le niveau de vie médian des 65 ans ou plus équivaut à {pctInt(val("revenu-65", "FR", yr))} de celui des moins de 65 ans dans l'enquête de {yr}, contre {pctInt(val("revenu-65", "EU27_2020", yr))} dans l'Union européenne
     et {pctInt(val("revenu-65", "DE", yr))} en Allemagne. C'est le {ordinal(iRev + 1)} niveau des quinze pays comparés{iRev > 0 ? `, derrière ${liste(devantRev)}` : ""}.
   </p>
   <Chart id="retraites-europe-revenu" />
 
-  <h2 id="age"><span class="num">6</span>À quel âge part-on</h2>
+  <h2 id="age"><span class="num">5</span>À quel âge part-on</h2>
 
-  <h3 id="age-depart"><span class="num">6.1</span>L'âge de départ</h3>
+  <h3 id="age-depart"><span class="num">5.1</span>L'âge de départ</h3>
   <p>
     En {ya}, l'âge moyen de départ est de {ans(ad("ensemble", ya))} : {ans(ad("femmes", ya))} pour les femmes et {ans(ad("hommes", ya))} pour les hommes. Il a augmenté
     d'environ {fmt.dec1(ad("ensemble", ya) - adMin.age)} ans depuis {adMin.year}, surtout après la réforme de 2010, qui a relevé l'âge légal de 60 à 62 ans.
@@ -332,7 +288,7 @@ const toc = [
   </p>
   <Chart id="retraites-age-depart" />
 
-  <h3 id="age-legal"><span class="num">6.2</span>L'âge légal et la suspension de la réforme</h3>
+  <h3 id="age-legal"><span class="num">5.2</span>L'âge légal et la suspension de la réforme</h3>
   <p>
     La réforme de 2023 prévoyait de porter l'âge légal de 62 à 64 ans, au rythme de trois mois par génération. La loi de financement de la sécurité sociale pour 2026 a
     <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18825">suspendu cette hausse</a> jusqu'au 1er janvier 2028. Les personnes nées en 1964 peuvent ainsi partir à {ageTexte(lg(1964).age_suspension)}, au lieu
@@ -345,7 +301,7 @@ const toc = [
   </p>
   <Chart id="retraites-age-legal" />
 
-  <h3 id="duree"><span class="num">6.3</span>Le temps passé à la retraite</h3>
+  <h3 id="duree"><span class="num">5.3</span>Le temps passé à la retraite</h3>
   <p>
     Les femmes nées en 1950 passeraient en moyenne {ans(du("femmes", 1950))} à la retraite et les hommes {ans(du("hommes", 1950))}. L'écart vient surtout de l'espérance de vie, plus longue pour les femmes. La durée la plus longue observée concerne les femmes nées
     en {max("femmes").generation} ({ans(max("femmes").duree)}) et les hommes nés en {max("hommes").generation} ({ans(max("hommes").duree)}). Pour les générations suivantes, l'âge de départ a reculé plus vite que
@@ -354,7 +310,7 @@ const toc = [
   </p>
   <Chart id="retraites-duree" />
 
-  <h3 id="age-normal-ocde"><span class="num">6.4</span>L'âge normal dans d'autres pays</h3>
+  <h3 id="age-normal-ocde"><span class="num">5.4</span>L'âge normal dans d'autres pays</h3>
   <p>
     L'âge légal ne suffit pas pour comparer les pays, car la durée de cotisation compte aussi. L'OCDE calcule donc un <strong>âge normal</strong> : celui d'un départ sans décote pour une
     personne qui a travaillé sans interruption depuis ses 22 ans. En France, il est de {ans(o("FR", "age-actuel", "femmes"))} pour les femmes comme pour les hommes qui partent en {yo}. La moyenne de l'OCDE est de
@@ -367,7 +323,7 @@ const toc = [
   </p>
   <Chart id="retraites-ocde-age-normal" />
 
-  <h3 id="age-effectif-ocde"><span class="num">6.5</span>L'âge effectif dans d'autres pays</h3>
+  <h3 id="age-effectif-ocde"><span class="num">5.5</span>L'âge effectif dans d'autres pays</h3>
   <p>
     En pratique, on cesse de travailler plus tôt ou plus tard que l'âge normal, à cause du chômage, de la santé, de départs anticipés ou d'un emploi conservé après la pension. En France, les hommes quittent le marché du travail à
     {ans(o("FR", "age-effectif", "hommes"))} en moyenne et les femmes à {ans(o("FR", "age-effectif", "femmes"))} en {yo}, contre {ans(o("OCDE", "age-effectif", "hommes"))} et {ans(o("OCDE", "age-effectif", "femmes"))} dans l'OCDE.
@@ -378,7 +334,7 @@ const toc = [
   </p>
   <Chart id="retraites-ocde-age-effectif" />
 
-  <h3 id="duree-ocde"><span class="num">6.6</span>Le temps de retraite dans d'autres pays</h3>
+  <h3 id="duree-ocde"><span class="num">5.6</span>Le temps de retraite dans d'autres pays</h3>
   <p>
     À l'âge où ils cessent de travailler, les hommes ont encore {ans(o("FR", "duree", "hommes"))} à vivre en moyenne en France, contre {ans(o("OCDE", "duree", "hommes"))} dans l'OCDE. Pour les femmes, c'est {ans(o("FR", "duree", "femmes"))},
     contre {ans(o("OCDE", "duree", "femmes"))}. C'est {dureeH === dureeF ? <>{place(dureeH, "long")} des 19 pays pour les hommes comme pour les femmes</> : <>{place(dureeH, "long")} des 19 pays pour les hommes et {place(dureeF, "long")} pour les femmes</>}.
@@ -386,9 +342,9 @@ const toc = [
   </p>
   <Chart id="retraites-ocde-duree" />
 
-  <h2 id="avenir"><span class="num">7</span>Et d'ici {fin.year} ?</h2>
+  <h2 id="avenir"><span class="num">6</span>Et d'ici {fin.year} ?</h2>
 
-  <h3 id="projection"><span class="num">7.1</span>La projection de référence</h3>
+  <h3 id="projection"><span class="num">6.1</span>La projection de référence</h3>
   <p>
     Chaque année, le Conseil d'orientation des retraites calcule ce que deviendraient les comptes si les lois ne changeaient pas. Dans son scénario de référence, les dépenses restent proches de
     14 % du PIB jusqu'en 2045 ({fmt.pct(an(2045).depenses)}), puis montent à {fmt.pct(fin.depenses)} en {fin.year}. Les ressources, elles, passent de {fmt.pct(c1.ressources)} à {fmt.pct(fin.ressources)}.
@@ -398,9 +354,13 @@ const toc = [
     Deux mécanismes jouent en sens contraire sur les dépenses. Le vieillissement les augmente, tandis que l'indexation des pensions sur les prix les freine quand les salaires progressent plus vite que l'inflation.
     La baisse des ressources vient surtout de l'État : ses versements pour les fonctionnaires et les régimes spéciaux diminuent avec les besoins de ces régimes.
   </p>
+  <p>
+    Ce déficit <strong>dépend d'une convention</strong> : ces versements de l'État comptent comme des ressources, alors qu'ils pèsent sur son budget. Avec une autre convention, le solde serait différent.
+    Le montant des dépenses, lui, ne dépend pas de ce choix.
+  </p>
   <Chart id="retraites-projection" />
 
-  <h3 id="hypotheses"><span class="num">7.2</span>Le poids des hypothèses</h3>
+  <h3 id="hypotheses"><span class="num">6.2</span>Le poids des hypothèses</h3>
   <p>
     Une projection à plus de quarante ans n'est pas une prévision. En changeant une seule hypothèse, le solde de {fin.year} varie de {signe(Math.min(...extremes))} % à {signe(Math.max(...extremes))} % du PIB, contre {signe(fin.solde)} %
     dans le scénario de référence. Une fécondité de 1,7 enfant par femme, un solde migratoire plus élevé ou une productivité plus forte réduisent le déficit. Une fécondité de 1,2 enfant ou une espérance de vie plus longue
@@ -408,7 +368,7 @@ const toc = [
   </p>
   <Chart id="retraites-sensibilite" />
 
-  <h3 id="leviers"><span class="num">7.3</span>Les leviers</h3>
+  <h3 id="leviers"><span class="num">6.3</span>Les leviers</h3>
   <p>
     Pour équilibrer un système par répartition, il existe trois grands leviers. Le COR calcule ce que chacun demanderait s'il était <strong>utilisé seul</strong> pour ramener le solde à zéro
     en {fin.year}, par rapport à ce qui est déjà prévu :
@@ -423,7 +383,7 @@ const toc = [
     Le choix entre ces options est politique : il revient à décider comment répartir l'effort entre actifs et retraités, et entre générations.
   </p>
 
-  <h2 id="donnees"><span class="num">8</span>À propos des données</h2>
+  <h2 id="donnees"><span class="num">7</span>À propos des données</h2>
   <p>
     <strong>Périmètre.</strong> Les dépenses et les ressources portent sur l'ensemble des régimes obligatoires, de base et complémentaires, y compris le Fonds de solidarité vieillesse, mais sans la retraite additionnelle
     de la fonction publique. L'épargne retraite individuelle ou d'entreprise n'est pas comptée. Les données de {y} peuvent encore être révisées.

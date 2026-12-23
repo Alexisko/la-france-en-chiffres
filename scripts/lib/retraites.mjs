@@ -63,36 +63,6 @@ export function cor({ P1, P2, P3, complement }) {
   out["comptes.csv"] = csv("serie,year,type,pct_pib", [["depenses", f13, /^Dépenses/], ["ressources", f13, /^Ressources/], ["solde", f14, /EPR/]]
     .flatMap(([nom, s, l]) => obsProj(cherche(s, l, OBS), s.filter((x) => REF.test(x.serie) && l.test(x.libelle))[0].valeurs, pct).map((r) => [nom, ...r])));
 
-  // Structure des ressources (tableau 2.2), en milliards d'euros
-  const POSTES = [
-    ["cotisations", "Cotisations non-salariés"], ["cotisations", "Cotisations salariés"],
-    ["cotisations", "Cotisations employeurs (hors opérateurs de l'État)"], ["cotisations", "Cotisations des opérateurs de l'État"],
-    ["etat-employeur", "Contributions d'équilibre (dont cotisations imputées au sens de la CN)*"],
-    ["impots", "CSG"], ["impots", "ITAF sur revenus d'activité (forfait social et taxe sur les salaires)**"],
-    ["impots", "ITAF sur la consommation (dont transferts de TVA à l'Agirc-Arrco)**"], ["impots", "Autres ITAF"],
-    ["transferts", "Dont CNAF"], ["transferts", "Dont Unédic"], ["transferts", "Autres transferts externes"],
-    ["subventions", "Subventions équilibre"],
-    ["autres", "Produits financiers"], ["autres", "Autres produits"],
-  ];
-  const t22 = feuille(P2, "Tab 2.2").filter(Boolean).map((r) => Array.from(r));
-  const apos = (s) => clean(s).replace(/’/g, "'");
-  const annee = +t22.map((r) => clean(r[1])).find((x) => /^En \d{4}$/.test(x)).slice(3);
-  const montant = (nom) => {
-    const r = t22.find((x) => apos(x[1]) === nom);
-    if (!r) throw new Error(`Poste absent : ${nom}`);
-    return round(+r[2], 3);
-  };
-  out["ressources.csv"] = csv("groupe,poste,year,milliards_eur", POSTES.map(([g, p]) => [g, p.replace(/\*+$/, ""), annee, montant(p)]));
-  const somme = POSTES.reduce((a, [, p]) => a + montant(p), 0);
-  if (Math.abs(somme - montant("TOTAL ressources")) > 0.1) throw new Error("La somme des ressources ne correspond pas au total");
-
-  // Part de chaque ressource, première et dernière année (figure 2.11)
-  const f11 = feuille(P2, "Fig 2.11").filter(Boolean).map((r) => Array.from(r));
-  const a11 = f11.find((r) => r.filter(estAnnee).length > 10);
-  const cols = a11.map((x, i) => [i, x]).filter(([, x]) => estAnnee(x));
-  out["ressources-parts.csv"] = csv("poste,year,part", f11.filter((r) => clean(r[1]) && estNombre(r[cols[0][0]]) && !estAnnee(r[cols[0][0]]))
-    .flatMap((r) => [cols[0], cols.at(-1)].map(([i, y]) => [apos(r[1]), +y, pct(+r[i])])));
-
   // Cotisants et retraités, en millions, et leur rapport
   const c = series(feuille(complement, "Cotisants_Retraités"));
   const trois = [/^Nombre de cotisants/, /^Nombre de retraités \(tous/, /^Rapport cotisants/]
