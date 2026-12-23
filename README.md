@@ -11,6 +11,17 @@ npm run dev          # http://localhost:4321
 npm run build        # site statique dans dist/
 ```
 
+## Relire une page avant publication
+
+```sh
+npm run relecture -- --nom logement    # construit le site et l'ouvre à la relecture sur http://localhost:4560
+```
+
+Même site que la version publiée, avec un outil de commentaires en plus : sélectionner un passage ou
+utiliser le bouton d'un graphique. Les commentaires restent en brouillon dans `relectures/<nom>/` (hors git)
+jusqu'à « Terminer la relecture », qui les réunit dans un seul message à coller dans la conversation avec
+Claude. L'outil est ajouté par le serveur local (`scripts/relecture/`) : il n'est jamais dans `dist/`.
+
 ## Publication
 
 Le site est publié sur GitHub Pages : https://alexisko.github.io/la-france-en-chiffres/
@@ -51,6 +62,7 @@ src/pages/graphiques/     page de chaque graphique (/graphiques/<id>/) et versio
 2. Créer `src/charts/<page>.js` (copier `depenses-publiques.js`) et l'ajouter dans `registry.js`.
 3. Créer `src/pages/<page>.astro` : sections numérotées, un graphique par section, « À propos des données » à la fin.
 4. Ajouter une ligne dans `src/pages/mises-a-jour.astro`.
+5. La faire relire avec `npm run relecture` avant de publier.
 
 ## Licences
 
