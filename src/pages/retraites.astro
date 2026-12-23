@@ -84,6 +84,7 @@ const regime = (court, carriere = "toutes") => pensionsParRegime(reg, carriere).
 const niv = lire("niveau-de-vie");
 const nObs = niv.filter((r) => r.type === "obs");
 const n0 = nObs[0], n1 = nObs.at(-1), nMax = nObs.reduce((a, b) => (b.rapport > a.rapport ? b : a)), nFin = niv.at(-1);
+const nCreux = nObs.filter((r) => r.year > nMax.year).reduce((a, b) => (b.rapport < a.rapport ? b : a));
 const nRebond = niv.filter((r) => r.type === "proj").reduce((a, b) => (b.rapport > a.rapport ? b : a));
 const loyers = lire("loyers-imputes").find((r) => r.mesure === "avec");
 const pauv = lire("pauvrete");
@@ -272,12 +273,22 @@ const toc = [
   <p>
     Pour comparer les situations, on regarde le <strong>niveau de vie</strong> : tous les revenus du ménage, après impôts et prestations, rapportés au nombre de personnes qui y vivent.
     En {n1.year}, celui des retraités est de {fmt.int(n1.rapport)} % de la moyenne de la population. En {n0.year}, il n'était que de {pctInt(n0.rapport)}.
-    Il a atteint son maximum en {nMax.year} ({pctInt(nMax.rapport)}).
+    Les retraités sont aussi plus souvent propriétaires, et n'ont en général plus d'emprunt à rembourser. En comptant cet avantage, le COR estime leur niveau de vie à {pctInt(loyers.retraites)} de la moyenne.
   </p>
   <p>
-    Les retraités sont plus souvent propriétaires et n'ont en général plus d'emprunt à rembourser. En comptant cet avantage, le COR estime leur niveau de vie à {pctInt(loyers.retraites)} de la moyenne.
-    À l'avenir, comme les pensions suivent les prix et non les salaires, elles devraient augmenter moins vite que les revenus du travail. Après une remontée passagère ({pctInt(nRebond.rapport)} en {nRebond.year}), le niveau de vie relatif des
-    retraités reviendrait à {pctInt(nFin.rapport)} en {nFin.year}. Une baisse relative n'est pas une baisse du pouvoir d'achat : elle signifie que les pensions progressent moins vite que les autres revenus.
+    <strong>De 1970 au milieu des années 1990, un rattrapage.</strong> Les nouveaux retraités avaient cotisé plus longtemps que leurs aînés, les femmes surtout. Les régimes complémentaires sont devenus obligatoires et
+    les règles de calcul plus favorables. Les pensions et le minimum vieillesse ont aussi augmenté plus vite que les prix jusqu'au milieu des années 1980.
+  </p>
+  <p>
+    <strong>Ensuite, une stabilisation.</strong> Depuis 1987, les pensions du régime général suivent <a href="https://www.cor-retraites.fr/sites/default/files/2019-06/doc-2959.pdf">les prix et non plus les salaires</a>. La règle a été inscrite dans la loi en 1993,
+    puis rendue permanente en 2003 et étendue aux fonctionnaires. Avec l'allongement de la durée de cotisation et la baisse du rendement des régimes complémentaires, elle a freiné les pensions.
+    Le niveau de vie relatif a atteint son maximum en {nMax.year} ({pctInt(nMax.rapport)}), puis a reculé jusqu'en {nCreux.year} ({pctInt(nCreux.rapport)}) : depuis 2017, la baisse du chômage et des mesures comme la hausse de la prime d'activité
+    ont surtout profité aux actifs.
+  </p>
+  <p>
+    <strong>À l'avenir, une hausse passagère puis une baisse.</strong> Les pensions ont été relevées après coup de la forte inflation de 2022 et 2023, ce qui porterait le niveau de vie relatif à {pctInt(nRebond.rapport)} en {nRebond.year}. Il reculerait ensuite jusqu'à
+    {pctInt(nFin.rapport)} en {nFin.year}, proche de son niveau de 1990 ({pctInt(niv.find((r) => r.year === 1990).rapport)}) : dans le scénario du COR, les salaires augmentent plus vite que les prix, donc plus vite que les pensions.
+    Ce n'est pas une baisse du pouvoir d'achat : la pension moyenne progresserait un peu plus que les prix, mais moins que les revenus du travail. Ces explications viennent du <a href="https://www.cor-retraites.fr/sites/default/files/2026-06/RA_Part3_Chap2.pdf">rapport du COR</a>.
   </p>
   <Chart id="retraites-niveau-de-vie" />
 
