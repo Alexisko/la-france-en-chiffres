@@ -75,6 +75,7 @@ body.embedded .chart { margin: 0; border-top: 0; }
 .combo-option.is-current { font-weight: 600; }
 .combo-option[aria-selected="true"] { background: var(--bg-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .combo-empty { padding: 0.4rem 0.75rem; color: var(--ink-2); }
+.explorer-plot { position: relative; }
 .explorer-resume { margin: 0 0 0.75rem; font-size: 0.95rem; }
 .seg button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); font-weight: 600; }
 
@@ -106,11 +107,6 @@ body.embedded .chart { margin: 0; border-top: 0; }
 .tm-val { opacity: 0.92; white-space: nowrap; }
 .tm-big .tm-name { font-size: 0.95rem; }
 .tm-big .tm-val { font-size: 0.92rem; }
-.tm-tip { position: absolute; z-index: 5; pointer-events: none; background: #1d2026; color: #fff; border-radius: 8px; padding: 0.6rem 0.8rem; min-width: 15rem; max-width: 22rem; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); font-size: 0.85rem; }
-.tm-tip-title { font-weight: 700; margin-bottom: 0.35rem; }
-.tm-tip-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.1rem 0; }
-.tm-tip-row:last-child { border-top: 1px solid rgb(255 255 255 / 0.15); margin-top: 0.3rem; padding-top: 0.35rem; }
-.tm-tip-label { opacity: 0.8; }
 .tm-swatch { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 2px; margin-right: 0.4em; vertical-align: baseline; }
 .tm-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .tm-table th { text-align: left; border-bottom: 2px solid var(--ink); padding: 0.3rem 0.4rem; }

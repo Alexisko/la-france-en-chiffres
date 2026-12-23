@@ -1,6 +1,7 @@
 // Treemap hiérarchique (2 niveaux) dessiné en HTML (les libellés se coupent proprement),
 // avec infobulle, et vue « tableau » équivalente.
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
+import { remplir } from "./bulle.js";
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -12,9 +13,9 @@ const el = (tag, cls, text) => {
 /**
  * @param {object} tree   { name, children: [{ name, color, children: [{ name, value }] }] }
  * @param {object} opts   { width, format: (v) => string, total, labels }
- * labels (facultatif) : { value, share } pour l'infobulle ; par défaut, libellés des dépenses.
+ * labels (facultatif) : { value, share, leaf } pour l'infobulle ; par défaut, libellés des dépenses.
  */
-const LABELS = { value: "Dépense", share: "Part de toutes les dépenses", head: "Fonction" };
+const LABELS = { value: "Dépense", share: "Part du total", leaf: "Sous-fonction", head: "Fonction" };
 
 export function drawTreemap(tree, { width, format, total, labels = {} }) {
   const lab = { ...LABELS, ...labels };
@@ -30,9 +31,10 @@ export function drawTreemap(tree, { width, format, total, labels = {} }) {
     .paddingTop((d) => (d.depth === 1 && d.y1 - d.y0 > 50 && d.x1 - d.x0 > 90 ? 24 : 0))
     .round(true)(root);
 
+  const pct = (v) => `${new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format((100 * v) / total)} %`;
   const wrap = el("div", "tm");
   wrap.style.height = `${height}px`;
-  const tip = el("div", "tm-tip");
+  const tip = el("div", "bulle");
   tip.hidden = true;
 
   for (const g of root.children ?? []) {
@@ -60,12 +62,12 @@ export function drawTreemap(tree, { width, format, total, labels = {} }) {
         leaf.append(el("div", "tm-val", format(l.value)));
       }
       leaf.addEventListener("pointermove", (ev) => {
-        tip.replaceChildren(
-          el("div", "tm-tip-title", l.data.name),
-          row(lab.value, format(l.value)),
-          row(lab.share, `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format((100 * l.value) / total)} %`),
-          row(`${g.data.name}, total`, format(g.value), g.data.color),
-        );
+        remplir(tip, {
+          titre: l.data.name,
+          colonnes: [lab.value, lab.share],
+          lignes: [{ nom: lab.leaf, valeurs: [format(l.value), pct(l.value)] }],
+          total: { nom: g.data.name, couleur: g.data.color, valeurs: [format(g.value), pct(g.value)] },
+        });
         tip.hidden = false;
         const r = wrap.getBoundingClientRect();
         const x = ev.clientX - r.left, y = ev.clientY - r.top;
@@ -79,19 +81,6 @@ export function drawTreemap(tree, { width, format, total, labels = {} }) {
   }
   wrap.append(tip);
   return wrap;
-}
-
-function row(label, value, swatch) {
-  const r = el("div", "tm-tip-row");
-  const lab = el("span", "tm-tip-label");
-  if (swatch) {
-    const s = el("i", "tm-swatch");
-    s.style.background = swatch;
-    lab.append(s);
-  }
-  lab.append(label);
-  r.append(lab, el("strong", null, value));
-  return r;
 }
 
 export function drawTable(tree, { format, total, unitLabel, labels = {} }) {
