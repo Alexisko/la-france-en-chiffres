@@ -4,6 +4,7 @@
 import * as Plot from "@observablehq/plot";
 import { fmt } from "./format.js";
 import { drawTable } from "./treemap.js";
+import { reperes, brancherBulle } from "./bulle.js";
 import { PAYS, deflateur } from "./depenses-publiques.js";
 
 const TOTAUX = "/data/impots/prelevements-totaux.csv";
@@ -110,6 +111,10 @@ export const ADMINISTRATIONS_NOMS = {
 };
 const COULEURS_ADM = { S1314: "#2f8f80", S1311: "#1f4e9c", S1313: "#c98a1e", S212: "#7c6fd0" };
 
+// Bulles : « 2025 (provisoire) » et parts à une décimale, pour que les colonnes s'alignent
+const annee = (r) => `${r.year}${r.status === "p" ? " (provisoire)" : ""}`;
+const pc1 = (v) => `${fmt.dec1(v)} %`;
+
 const niceMax = (v, step) => Math.ceil((v * 1.08) / step) * step;
 
 // Total des prélèvements en Md€ courants et constants (euros de l'année de base du déflateur)
@@ -190,6 +195,7 @@ const POSTES_DECILES = [
   ["revenus_patrimoine", "Impôts directs (revenus et patrimoine)"],
   ["cotisations_sociales", "Cotisations sociales"],
 ];
+const COULEURS_DECILES = ["#c98a1e", "#3f6fc9", "#2f8f80"];
 
 const ACCENT = "var(--accent)";
 const MUTED = "var(--muted-mark)";
@@ -215,8 +221,14 @@ export const charts = [
           Plot.dot([d[0], d.at(-1)], { x: "year", y: "constant", fill: ACCENT, r: 4 }),
           Plot.text(d.slice(-1), { x: "year", y: "constant", text: (r) => fmt.md(r.constant), dy: -14, textAnchor: "end", fontWeight: 600 }),
           Plot.text(d.slice(0, 1), { x: "year", y: "constant", text: (r) => fmt.md(r.constant), dy: -14, textAnchor: "start" }),
-          Plot.tip(d, Plot.pointerX({ x: "year", y: "constant", title: (r) => `${r.year}\n${fmt.md(r.constant)} en euros de ${base}\n${fmt.md(r.courant)} en euros courants` })),
         ],
+        bulle: { data: d, x: "year", y: "constant", contenu: (r) => ({
+          titre: annee(r),
+          lignes: [
+            { nom: `En euros de ${base}`, valeurs: [fmt.md(r.constant)], fort: true },
+            { nom: "En euros courants", valeurs: [fmt.md(r.courant)] },
+          ],
+        }) },
       };
     },
   },
@@ -229,6 +241,7 @@ export const charts = [
     notes: "Définition d'Eurostat, proche du « taux de prélèvements obligatoires » publié par l'Insee mais pas identique (voir « À propos des données »).",
     plot: (rows) => {
       const d = rows.filter((r) => r.geo === "FR" && r.unit === "PC_GDP");
+      const euros = new Map(rows.filter((r) => r.geo === "FR" && r.unit === "MIO_EUR").map((r) => [r.year, r.value]));
       const peak = d.reduce((a, b) => (b.value > a.value ? b : a));
       const min = d.reduce((a, b) => (b.value < a.value ? b : a));
       return {
@@ -242,8 +255,14 @@ export const charts = [
           Plot.text([peak], { x: "year", y: "value", text: (r) => `${r.year} : ${fmt.pct(r.value)}`, dy: -14 }),
           Plot.text([min], { x: "year", y: "value", text: (r) => `${r.year} : ${fmt.pct(r.value)}`, dy: 18 }),
           Plot.text(d.slice(-1), { x: "year", y: "value", text: (r) => `${r.year} : ${fmt.pct(r.value)}`, dy: 18, textAnchor: "end" }),
-          Plot.tip(d, Plot.pointerX({ x: "year", y: "value", title: (r) => `${r.year}\n${fmt.pct(r.value)} du PIB` })),
         ],
+        bulle: { data: d, x: "year", y: "value", contenu: (r) => ({
+          titre: annee(r),
+          lignes: [
+            { nom: "Part du PIB", valeurs: [pc1(r.value)], fort: true },
+            { nom: "Montant, en euros courants", valeurs: [fmt.md(euros.get(r.year) / 1000)] },
+          ],
+        }) },
       };
     },
   },
@@ -272,8 +291,18 @@ export const charts = [
             Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
             Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
             Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : "UE"} ${fmt.pct(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
-            Plot.tip(pc, Plot.pointer({ x: "year", y: "value", title: (r) => `${r.pays}\n${r.year} : ${fmt.pct(r.value)} du PIB${r.status === "p" ? " (provisoire)" : ""}` })),
           ],
+          bulle: { data: pc, x: "year", y: "value", pointeur: "xy", contenu: (r) => {
+            const ref = [["France", fr, ACCENT], ["Union européenne (27)", ue, "var(--ink-2)"]]
+              .map(([nom, l, couleur]) => ({ nom, couleur, q: l.find((q) => q.year === r.year) })).filter(({ q }) => q);
+            return {
+              titre: `${annee(r)}, en % du PIB`,
+              lignes: [
+                ...(r.geo === "FR" || r.geo === "EU27_2020" ? [] : [{ nom: r.pays, couleur: MUTED, valeurs: [pc1(r.value)], fort: true }]),
+                ...ref.map(({ q, ...l }) => ({ ...l, valeurs: [pc1(q.value)], fort: q.geo === r.geo })),
+              ],
+            };
+          } },
         };
       }
       const d = pc.filter((r) => r.year === y);
@@ -349,14 +378,13 @@ export const charts = [
       const wrap = el("div", "bars-by-group");
       for (const g of groupes) {
         const rows = d.filter((r) => r.groupe === g).sort((a, b) => b.value - a.value)
-          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie], detail: detail(r).map(([nom, v]) => `· ${nom} : ${format(conv(v))}`) }));
+          .map((r) => ({ nom: CATEGORIES_COURT[r.categorie], v: conv(r.value), complet: CATEGORIES[r.categorie], detail: detail(r), brut: SANS_RESTE.has(r.categorie) }));
         const head = el("div", "bars-group-head");
         const sw = el("i", "tm-swatch");
         sw.style.background = COULEURS[g];
         head.append(sw, el("strong", null, GROUPES[g]), ` · ${format(conv(sum(g)))} · ${fmt.int((100 * sum(g)) / total)} % du total`);
         const etroit = width < 600;
         const mL = etroit ? Math.min(200, width * 0.57) : 230, mR = etroit ? 62 : 70;
-        const xCentre = ((width / 2 - mL) / (width - mL - mR)) * max;
         const svg = Plot.plot({
           width,
           height: 12 + rows.length * 28,
@@ -370,11 +398,21 @@ export const charts = [
           marks: [
             Plot.barX(rows, { y: "nom", x: "v", fill: COULEURS[g] }),
             Plot.text(rows, { y: "nom", x: "v", text: (r) => format(r.v), dx: 4, textAnchor: "start" }),
-            // Infobulle centrée sur le graphique : elle ne déborde ni de l'écran ni de la colonne
-            Plot.tip(rows, Plot.pointerY({ y: "nom", x: () => xCentre, anchor: "bottom", lineWidth: 22, title: (r) => [`${r.complet}`, `${format(r.v)} · ${fmt.pct((100 * r.v) / conv(total))} des prélèvements`, ...(r.detail.length ? ["", "dont :", ...r.detail] : [])].join("\n") })),
+            ...reperes({ data: rows, x: "v", y: "nom", pointeur: "y" }),
           ],
         });
         wrap.append(head, svg);
+        brancherBulle(wrap, svg, {
+          contenu: (r) => ({
+            titre: r.complet,
+            lignes: [
+              { nom: "Montant", valeurs: [format(r.v)], fort: true },
+              { nom: "Part des prélèvements", valeurs: [pc1((100 * r.v) / conv(total))] },
+              ...(r.detail.length ? [{ intertitre: "Dont" }, ...r.detail.map(([nom, v]) => ({ nom, valeurs: [format(conv(v))] }))] : []),
+            ],
+            note: r.detail.length && r.brut ? "Détail avant crédits d'impôt : il ne s'additionne pas au montant total." : null,
+          }),
+        });
       }
       return wrap;
     },
@@ -385,7 +423,7 @@ export const charts = [
     subtitle: "Prélèvements obligatoires par catégorie, en pourcentage du PIB.",
     data: [STRUCTURE, PIB],
     source: SOURCE_PIB,
-    notes: "Les sauts de 1997-1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez le graphique pour lire les valeurs d'une année.",
+    notes: "Les sauts de 1997-1998 et de 2018 entre cotisations des salariés et impôts sur le revenu correspondent au remplacement de cotisations salariales par de la CSG. Survolez une courbe pour lire toutes les valeurs de l'année.",
     plot: ([structure, pib], state, width = 800) => {
       const d = panneauxPib(structure, pib);
       // Écran étroit : légende au-dessus plutôt qu'étiquettes en bout de ligne
@@ -408,8 +446,16 @@ export const charts = [
           Plot.lineY(d, { x: "year", y: "value", stroke: "panneau", strokeWidth: 2 }),
           Plot.dot(fin, { x: "year", y: "value", fill: "panneau", r: 3 }),
           etroit ? null : Plot.text(fin, { x: "year", y: "ly", text: (r) => `${COURT_PANNEAUX[r.panneau] ?? r.panneau} ${fmt.dec1(r.value)} %`, fill: "panneau", textAnchor: "start", dx: 8, fontSize: 12 }),
-          Plot.tip(d, Plot.pointer({ x: "year", y: "value", stroke: "panneau", title: (r) => `${r.panneau}\n${r.year} : ${fmt.pct(r.value)} du PIB` })),
         ],
+        bulle: { data: d, x: "year", y: "value", pointeur: "xy", contenu: (r) => ({
+          titre: `${r.year}, en % du PIB`,
+          lignes: d.filter((q) => q.year === r.year).sort((a, b) => b.value - a.value).map((q) => ({
+            nom: COURT_PANNEAUX[q.panneau] ?? q.panneau,
+            couleur: COULEURS_PANNEAUX[PANNEAUX.findIndex(([p]) => p === q.panneau)],
+            valeurs: [pc1(q.value)],
+            fort: q.panneau === r.panneau,
+          })),
+        }) },
       };
     },
   },
@@ -495,8 +541,15 @@ export const charts = [
           Plot.lineY(marg, { x: "x", y: "v", stroke: "var(--ink-2)", strokeWidth: 1.5, curve: "step-after" }),
           Plot.lineY(moyen, { x: "x", y: "v", stroke: ACCENT, strokeWidth: 2.5 }),
           Plot.text([marg.at(-1), moyen.at(-1)], { x: "x", y: "v", text: (r, i) => (i === 0 ? "Taux marginal" : "Taux moyen"), textAnchor: "start", dx: 6, fill: (r, i) => (i === 0 ? "var(--ink-2)" : ACCENT), fontWeight: 600 }),
-          Plot.tip(moyen, Plot.pointerX({ x: "x", y: "v", title: (r) => `Revenu imposable : ${fmt.int(r.x)} €\nImpôt : ${fmt.int(b.impot(r.x))} €\nTaux moyen : ${fmt.pct(r.v)}\nTaux marginal : ${fmt.pct(b.marginal(r.x))}` })),
         ],
+        bulle: { data: moyen, x: "x", y: "v", contenu: (r) => ({
+          titre: `Revenu imposable : ${fmt.int(r.x)} €`,
+          lignes: [
+            { nom: "Impôt", valeurs: [`${fmt.int(b.impot(r.x))} €`], fort: true },
+            { nom: "Taux moyen", couleur: ACCENT, valeurs: [pc1(r.v)] },
+            { nom: "Taux marginal", couleur: "var(--ink-2)", valeurs: [pc1(b.marginal(r.x))] },
+          ],
+        }) },
       };
     },
   },
@@ -529,8 +582,15 @@ export const charts = [
           Plot.ruleY([0]),
           Plot.lineY(d, { x: "year", y: "v", stroke: "serie", strokeWidth: 2.5 }),
           Plot.text(fin, { x: "year", y: "v", text: (r) => `${r.serie} ${fmt.dec1(r.v)} %`, fill: "serie", textAnchor: "start", dx: 6, fontWeight: 600 }),
-          Plot.tip(d, Plot.pointer({ x: "year", y: "v", stroke: "serie", title: (r) => `${r.serie}, ${r.year}\n${fmt.pct(r.v)} du PIB · ${fmt.md(r.md)}` })),
         ],
+        bulle: { data: d.filter((r) => r.serie === "Impôt sur le revenu"), x: "year", y: "v", contenu: (r) => ({
+          titre: r.year,
+          colonnes: ["Part du PIB", "Montant"],
+          lignes: [["Impôt sur le revenu", ACCENT], ["CSG et CRDS", "#2f8f80"]].map(([nom, couleur]) => {
+            const q = d.find((p) => p.serie === nom && p.year === r.year);
+            return { nom, couleur, valeurs: [pc1(q.v), fmt.md(q.md)] };
+          }),
+        }) },
       };
     },
   },
@@ -607,13 +667,24 @@ export const charts = [
         height: 420,
         x: { label: null, domain: [...revenu.keys()], padding: 0.25 },
         y: { grid: true, label: k === "pct" ? "% du revenu avant prélèvements" : etroit ? "Milliers d'€ par unité de consommation" : "€ par unité de consommation", tickFormat: etroit ? fe : f },
-        color: { domain: POSTES_DECILES.map(([, n]) => n), range: ["#c98a1e", "#3f6fc9", "#2f8f80"], legend: true },
+        color: { domain: POSTES_DECILES.map(([, n]) => n), range: COULEURS_DECILES, legend: true },
         marks: [
           Plot.barY(d, { x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n) }),
           Plot.text(totaux, { x: "dixieme", y: "t", text: (r) => (etroit ? fe(r.t) : f(r.t)), dy: -8, fontWeight: 600, fontSize: etroit ? 10 : 12 }),
           Plot.ruleY([0]),
-          Plot.tip(d, Plot.pointer(Plot.stackY({ x: "dixieme", y: k, fill: "nom", order: POSTES_DECILES.map(([, n]) => n), title: (r) => `${r.dixieme} · ${r.nom}\n${fmt.int(r.euros)} € par unité de consommation\n${fmt.pct(r.pct)} du revenu avant prélèvements` }))),
         ],
+        bulle: { data: totaux, x: "dixieme", y: "t", contenu: ({ dixieme }) => {
+          const l = d.filter((r) => r.dixieme === dixieme);
+          const cellules = (r) => [pc1(r.pct), `${fmt.int(r.euros)} €`];
+          const somme = (c) => l.reduce((a, r) => a + r[c], 0);
+          return {
+            titre: `${dixieme}${{ D1: ", niveau de vie le plus faible", D10: ", niveau de vie le plus élevé" }[dixieme] ?? ` : ${dixieme.slice(1)}e dixième`}`,
+            colonnes: ["Part du revenu", "Montant"],
+            lignes: l.map((r) => ({ nom: r.nom.replace(/ \(.*\)/, ""), couleur: COULEURS_DECILES[POSTES_DECILES.findIndex(([, n]) => n === r.nom)], valeurs: cellules(r) })),
+            total: { nom: "Ensemble", valeurs: cellules({ pct: somme("pct"), euros: somme("euros") }) },
+            note: "Part du revenu avant prélèvements. Montants par unité de consommation.",
+          };
+        } },
       };
     },
   },
@@ -642,11 +713,16 @@ export const charts = [
             text: (r) => `${r.nom} : ${fmt.int(r.part)} %`, textAnchor: "start", dx: 6, fill: (r) => COULEURS_ADM[r.sector], fontWeight: 600,
           })),
           Plot.ruleY([0]),
-          Plot.tip(d, Plot.pointerX(Plot.stackY({
-            x: "year", y: "part", z: "nom", order: order.map((s) => ADMINISTRATIONS_NOMS[s]),
-            title: (r) => `${r.year} · ${r.nom}\n${fmt.pct(r.part)} des prélèvements\n${fmt.md(r.value / 1000)}`,
-          }))),
         ],
+        bulle: { data: d.filter((r) => r.sector === order[0]), x: "year", y: () => 50, point: false, contenu: ({ year }) => {
+          const l = order.map((s) => d.find((r) => r.sector === s && r.year === year)).filter(Boolean);
+          return {
+            titre: annee(l[0]),
+            colonnes: ["Part", "Montant"],
+            lignes: l.map((r) => ({ nom: r.nom, couleur: COULEURS_ADM[r.sector], valeurs: [pc1(r.part), fmt.md(r.value / 1000)] })),
+            total: { nom: "Ensemble", valeurs: [pc1(100), fmt.md(l.reduce((a, r) => a + r.value, 0) / 1000)] },
+          };
+        } },
       };
     },
   },

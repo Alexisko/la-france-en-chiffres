@@ -6,20 +6,23 @@
 //       titre: "2023",
 //       colonnes: ["Part du PIB", "Montant"],             // facultatif : en-têtes des colonnes de valeurs
 //       lignes: [{ nom, couleur, valeurs: ["…", "…"], fort }], // couleur : pastille ; fort : ligne en gras
+//       //  { intertitre: "Dont" } dans `lignes` ouvre une sous-partie, séparée par un filet
 //       total: { nom, valeurs },                          // facultatif : ligne finale, séparée par un filet
+//       note: "…",                                        // facultatif : précision sous le tableau
 //     }),
 //     pointeur: "x" | "y" | "xy",   // « x » par défaut : l'année la plus proche du curseur
+//     point: false,             // facultatif : trait vertical seul (aires empilées)
 //   }
 import * as Plot from "@observablehq/plot";
 
 const POINTEURS = { x: Plot.pointerX, y: Plot.pointerY, xy: Plot.pointer };
 
 // Repère affiché au survol : un point sur la valeur lue et, en lecture par année, un trait vertical.
-export function reperes({ data, x, y, pointeur = "x" }) {
+export function reperes({ data, x, y, pointeur = "x", point = true }) {
   const p = POINTEURS[pointeur];
   return [
     pointeur === "x" ? Plot.ruleX(data, p({ x, py: y, stroke: "var(--ink)", strokeOpacity: 0.35 })) : null,
-    Plot.dot(data, p({ x, y, r: 4, fill: "var(--ink)", stroke: "var(--bg)", strokeWidth: 1.5, className: "bulle-repere" })),
+    Plot.dot(data, p({ x, y, r: 4, fill: "var(--ink)", stroke: "var(--bg)", strokeWidth: 1.5, opacity: point ? 1 : 0, className: "bulle-repere" })),
   ];
 }
 
@@ -31,14 +34,20 @@ const el = (tag, cls, text) => {
 };
 
 // Écrit le contenu (voir le format en tête de fichier) dans une bulle.
-export function remplir(bulle, { titre, colonnes, lignes, total }) {
+export function remplir(bulle, { titre, colonnes, lignes, total, note }) {
   const table = el("table");
   if (colonnes) {
     const tr = el("tr");
     tr.append(el("td"), ...colonnes.map((c) => el("th", null, c)));
     table.append(tr);
   }
-  const ligne = ({ nom, couleur, valeurs, fort }, cls) => {
+  const ligne = ({ nom, couleur, valeurs, fort, intertitre }, cls) => {
+    if (intertitre) {
+      const tr = el("tr", "bulle-inter"), td = el("td", null, intertitre);
+      td.colSpan = 1 + (colonnes?.length ?? 1);
+      tr.append(td);
+      return tr;
+    }
     const tr = el("tr", cls ?? (fort ? "bulle-fort" : null));
     const td = el("td", "bulle-nom");
     if (couleur) {
@@ -53,6 +62,7 @@ export function remplir(bulle, { titre, colonnes, lignes, total }) {
   table.append(...lignes.map((l) => ligne(l)));
   if (total) table.append(ligne(total, "bulle-total"));
   bulle.replaceChildren(el("div", "bulle-titre", titre), table);
+  if (note) bulle.append(el("div", "bulle-note", note));
 }
 
 // À côté du point s'il y a la place ; sinon au-dessus (ou en dessous), sans jamais sortir de la zone du graphique.
