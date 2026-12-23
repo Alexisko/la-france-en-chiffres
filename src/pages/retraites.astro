@@ -1,0 +1,393 @@
+---
+import Base from "../layouts/Base.astro";
+import Chart from "../components/Chart.astro";
+import Toc from "../components/Toc.astro";
+import { readCsv } from "../lib/data.js";
+import { fmt } from "../charts/format.js";
+import { PAYS } from "../charts/depenses-publiques.js";
+import { signe } from "../charts/dette-deficit.js";
+import { ageTexte, comptesParAnnee, depensesMd, pensionsParRegime, ressourcesParGroupe, URL_COR, URL_DREES } from "../charts/retraites.js";
+
+const D = "/data/retraites";
+const lire = (f) => readCsv(`${D}/${f}.csv`);
+const pib = readCsv("/data/depenses-publiques/pib.csv");
+const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+// Mise en forme
+const pts = (x) => `${fmt.dec1(Math.abs(x))} point${Math.round(Math.abs(x) * 10) >= 20 ? "s" : ""}`;
+const pctInt = (x) => `${fmt.int(x)} %`;
+const euros = (x) => `${fmt.int(x)} €`;
+const ans = (x) => `${fmt.dec1(x)} ans`;
+const millions = (x) => `${fmt.dec1(x)} millions`;
+const ordinal = (n) => (n === 1 ? "1er" : `${n}e`);
+const ARTICLE = { FR: "la", DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
+const avecArticle = (g) => { const a = ARTICLE[g]; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`; };
+const liste = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} et ${l.at(-1)}`);
+
+// 1. Dépenses
+const comptes = comptesParAnnee(lire("comptes"));
+const an = (year) => comptes.find((r) => r.year === year);
+const observes = comptes.filter((r) => r.type === "obs");
+const c0 = observes[0], c1 = observes.at(-1), y = c1.year;
+const md = depensesMd(lire("comptes"), pib);
+const m0 = md.rows[0], m1 = md.rows.at(-1);
+const cofog = readCsv("/data/depenses-publiques/cofog-detail.csv");
+const te = readCsv("/data/dette-deficit/compte.csv").find((r) => r.na_item === "TE" && r.year === y).value / 1000;
+const partPublique = (100 * m1.courant) / te;
+
+const eu = lire("europe");
+const val = (k, g, a) => eu.find((r) => r.indicateur === k && r.geo === g && r.year === a)?.value;
+const dernier = (k) => Math.max(...eu.filter((r) => r.indicateur === k && r.geo === "FR").map((r) => r.year));
+const rang = (k) => eu.filter((r) => r.indicateur === k && r.year === dernier(k) && r.geo !== "EU27_2020").sort((a, b) => b.value - a.value);
+const yd = dernier("depenses"), yr = dernier("revenu-65");
+const rDep = rang("depenses"), rRev = rang("revenu-65");
+const iDep = rDep.findIndex((r) => r.geo === "FR"), iRev = rRev.findIndex((r) => r.geo === "FR");
+const devantDep = rDep.slice(0, iDep).map((r) => `${avecArticle(r.geo)} (${fmt.pct(r.value)})`);
+const devantRev = rRev.slice(0, iRev).map((r) => `${avecArticle(r.geo)} (${pctInt(r.value)})`);
+
+// 2. Financement
+const ressources = lire("ressources");
+const groupes = ressourcesParGroupe(ressources);
+const totRes = groupes.reduce((s, g) => s + g.total, 0);
+const g = (k) => groupes.find((x) => x.groupe === k);
+const poste = (re) => ressources.find((r) => re.test(r.poste)).milliards_eur;
+const parts = lire("ressources-parts");
+const [p0, p1] = [Math.min(...parts.map((r) => r.year)), Math.max(...parts.map((r) => r.year))];
+const part = (re, a) => parts.find((r) => re.test(r.poste) && r.year === a).part;
+const gdp = pib.find((r) => r.unit === "CP_MEUR" && r.year === y).value / 1000;
+const soldeMd = (c1.solde / 100) * gdp;
+const deficits = observes.filter((r) => r.solde < -0.05 && r.year >= 2009 && r.year <= 2020).length;
+
+// 3. Démographie
+const cot = lire("cotisants-retraites");
+const co = (a) => cot.find((r) => r.year === a);
+const cot0 = cot[0], cotFin = cot.at(-1), cotObs = cot.filter((r) => r.type === "obs").at(-1);
+const demo = lire("rapport-demographique");
+const de = (a) => demo.find((r) => r.year === a);
+const dem0 = demo[0], demFin = demo.at(-1);
+const eff = lire("effectifs");
+const e0 = eff[0], e1 = eff.at(-1);
+
+// 4. Pensions
+const pensions = lire("pensions");
+const p = (sexe, a) => pensions.find((r) => r.sexe === sexe && r.year === a);
+const [yp0, yp] = [Math.min(...pensions.map((r) => r.year)), Math.max(...pensions.map((r) => r.year))];
+const ecart = (a, k) => 100 * (1 - p("femmes", a)[k] / p("hommes", a)[k]);
+const constante = (s) => 100 * (p(s, yp).directe_brute_constante / p(s, yp0).directe_brute_constante - 1);
+const distrib = lire("distribution").filter((r) => r.carriere === "toutes");
+const sous1000 = (s) => distrib.filter((r) => r.borne_sup <= 1000).reduce((a, r) => a + r[s], 0);
+const sur3000 = (s) => distrib.filter((r) => r.borne_sup > 3000).reduce((a, r) => a + r[s], 0);
+const reg = lire("regimes");
+const regime = (court, carriere = "toutes") => pensionsParRegime(reg, carriere).find((r) => r.court === court);
+
+// 5. Niveau de vie
+const niv = lire("niveau-de-vie");
+const nObs = niv.filter((r) => r.type === "obs");
+const n0 = nObs[0], n1 = nObs.at(-1), nMax = nObs.reduce((a, b) => (b.rapport > a.rapport ? b : a)), nFin = niv.at(-1);
+const nRebond = niv.filter((r) => r.type === "proj").reduce((a, b) => (b.rapport > a.rapport ? b : a));
+const loyers = lire("loyers-imputes").find((r) => r.mesure === "avec");
+const pauv = lire("pauvrete");
+const ypv = Math.max(...pauv.map((r) => r.year));
+const pv = (k, a = ypv) => pauv.find((r) => r.groupe === k && r.year === a).taux;
+const pvMin = pauv.filter((r) => r.groupe === "retraites").reduce((a, b) => (b.taux < a.taux ? b : a));
+
+// 6. Âges
+const dep = lire("age-depart");
+const ad = (s, a) => dep.find((r) => r.sexe === s && r.year === a).age;
+const ya = Math.max(...dep.map((r) => r.year));
+const adMin = dep.filter((r) => r.sexe === "ensemble").reduce((a, b) => (b.age < a.age ? b : a));
+const proj = lire("age-projection");
+const ageFin = proj.at(-1);
+const legal = lire("age-legal");
+const lg = (gen) => legal.find((r) => String(r.generation) === String(gen));
+const plein = (k) => legal.find((r) => r[k] === 64).generation;
+const dur = lire("duree-retraite");
+const du = (s, gen) => dur.find((r) => r.sexe === s && r.generation === gen)?.duree;
+const dObs = Math.max(...dur.filter((r) => r.type === "obs").map((r) => r.generation));
+const max = (s) => dur.filter((r) => r.sexe === s && r.type === "obs").reduce((a, b) => (b.duree > a.duree ? b : a));
+const creux = (s) => dur.filter((r) => r.sexe === s && r.generation >= 1955 && r.generation <= 1980).reduce((a, b) => (b.duree < a.duree ? b : a));
+
+// 7. Projections
+const fin = comptes.at(-1);
+const sens = lire("sensibilite");
+const se = (h, n, m = "solde") => sens.find((r) => r.hypothese === h && r.niveau === n && r.mesure === m && r.year === fin.year).pct_pib;
+const extremes = sens.filter((r) => r.mesure === "solde" && r.year === fin.year).map((r) => r.pct_pib);
+const lev = lire("leviers");
+const le = (l, s) => lev.find((r) => r.levier === l && r.serie === s && r.year === fin.year).value;
+const dAge = le("age", "equilibre") - le("age", "reference");
+const dPension = 100 * (1 - le("pension", "equilibre") / le("pension", "reference"));
+const dTaux = le("prelevement", "equilibre") - le("prelevement", "reference");
+
+const toc = [
+  { id: "cout", label: "1. Ce que coûtent les retraites", children: [
+    { id: "depenses", label: "1.1 Montant et évolution" },
+    { id: "depenses-europe", label: "1.2 Comparaison européenne" },
+  ] },
+  { id: "financement", label: "2. Qui paie", children: [
+    { id: "ressources", label: "2.1 Les ressources" },
+    { id: "solde", label: "2.2 Déficit ou excédent" },
+  ] },
+  { id: "demographie", label: "3. Actifs et retraités" },
+  { id: "pensions", label: "4. Combien touchent les retraités", children: [
+    { id: "pension-moyenne", label: "4.1 La pension moyenne" },
+    { id: "repartition", label: "4.2 Petites et grandes pensions" },
+    { id: "regimes", label: "4.3 Selon le régime" },
+  ] },
+  { id: "niveau-de-vie", label: "5. Le niveau de vie des retraités", children: [
+    { id: "niveau", label: "5.1 Par rapport à la population" },
+    { id: "pauvrete", label: "5.2 La pauvreté" },
+    { id: "revenu-europe", label: "5.3 Comparaison européenne" },
+  ] },
+  { id: "age", label: "6. À quel âge part-on", children: [
+    { id: "age-depart", label: "6.1 L'âge de départ" },
+    { id: "age-legal", label: "6.2 L'âge légal et la suspension de la réforme" },
+    { id: "duree", label: "6.3 Le temps passé à la retraite" },
+  ] },
+  { id: "avenir", label: `7. Et d'ici ${fin.year} ?`, children: [
+    { id: "projection", label: "7.1 La projection de référence" },
+    { id: "hypotheses", label: "7.2 Le poids des hypothèses" },
+    { id: "leviers", label: "7.3 Les leviers" },
+  ] },
+  { id: "donnees", label: "8. À propos des données" },
+];
+---
+<Base title="Retraites" description={`Les retraites représentent ${fmt.pct(c1.depenses)} du PIB en ${y}. Financement, montant des pensions, niveau de vie, âge de départ et projections.`}>
+  <h1>Retraites</h1>
+  <p class="lede">
+    En {y}, les régimes de retraite ont dépensé <strong>{fmt.md(m1.courant)}</strong>, soit <strong>{fmt.pct(c1.depenses)} du PIB</strong> et
+    environ {pctInt(partPublique)} des dépenses publiques. La France compte {millions(e1.ensemble / 1000)} de retraités fin {e1.year},
+    dont la pension personnelle est en moyenne de <strong>{euros(p("ensemble", yp).directe_brute)}</strong> bruts par mois.
+  </p>
+  <p class="meta">Dernière mise à jour : décembre 2026 · Données {dem0.year}–{y}, projections jusqu'en {fin.year}</p>
+
+  <Toc items={toc} />
+
+  <p>
+    Le système français fonctionne surtout <strong>par répartition</strong> : les cotisations et les impôts prélevés une année servent à payer les
+    pensions de la même année. Son équilibre dépend donc du nombre de cotisants et de retraités, du niveau des pensions et des prélèvements.
+  </p>
+
+  <h2 id="cout"><span class="num">1</span>Ce que coûtent les retraites</h2>
+
+  <h3 id="depenses"><span class="num">1.1</span>Montant et évolution</h3>
+  <p>
+    Les dépenses de retraite atteignent {fmt.md(m1.courant)} en {y}, soit {fmt.pct(c1.depenses)} du PIB, contre {fmt.pct(c0.depenses)} en {c0.year}.
+    C'est environ {pctInt(partPublique)} de toutes les <a href={`${siteBase}/depenses-publiques/`}>dépenses publiques</a>.
+    Une fois l'inflation corrigée, elles ont augmenté de {pctInt(100 * (m1.constant / m0.constant - 1))} depuis {m0.year}.
+  </p>
+  <p>
+    La hausse en part du PIB date surtout de la crise de 2008-2009 et des années qui ont suivi, quand l'économie ralentissait et que le nombre de retraités augmentait :
+    de {fmt.pct(an(2007).depenses)} du PIB en 2007 à {fmt.pct(an(2014).depenses)} en 2014. La part a ensuite un peu baissé jusqu'en 2019 ({fmt.pct(an(2019).depenses)}),
+    avec la reprise et le recul de l'âge de départ. Après le pic de 2020, dû à la chute du PIB, elle est remontée depuis {fmt.pct(an(2022).depenses)} en 2022 :
+    les pensions ont été relevées avec un temps de retard sur l'inflation.
+  </p>
+  <Chart id="retraites-depenses" />
+
+  <h3 id="depenses-europe"><span class="num">1.2</span>Comparaison européenne</h3>
+  <p>
+    Avec une définition un peu plus large, qui comprend les pensions d'invalidité, la France consacre {fmt.pct(val("depenses", "FR", yd))} de son PIB aux pensions en {yd},
+    contre {fmt.pct(val("depenses", "EU27_2020", yd))} dans l'ensemble de l'Union européenne. C'est le {ordinal(iDep + 1)} niveau des quinze pays comparés{iDep > 0 ? `, derrière ${liste(devantDep)}` : ""}.
+    L'Allemagne est à {fmt.pct(val("depenses", "DE", yd))}.
+  </p>
+  <p>
+    Ces écarts tiennent à la part de personnes âgées, à l'âge de départ et au niveau des pensions, mais aussi à l'organisation de chaque pays. Là où l'épargne
+    retraite privée tient une plus grande place, une partie des revenus des retraités n'apparaît pas ici.
+  </p>
+  <Chart id="retraites-europe-depenses" />
+
+  <h2 id="financement"><span class="num">2</span>Qui paie</h2>
+
+  <h3 id="ressources"><span class="num">2.1</span>Les ressources</h3>
+  <p>
+    Les cotisations apportent {fmt.md(g("cotisations").total)} en {y}, soit {pctInt((100 * g("cotisations").total) / totRes)} des ressources. Les employeurs en versent
+    {fmt.md(poste(/employeurs/))} et les salariés {fmt.md(poste(/Cotisations salariés/))}. Viennent ensuite les impôts et taxes affectés aux retraites ({fmt.md(g("impots").total)}),
+    dont la CSG, puis la contribution que l'État verse comme employeur pour équilibrer le régime de ses fonctionnaires et militaires ({fmt.md(g("etat-employeur").total)}).
+  </p>
+  <p>
+    La part des cotisations, hors contribution de l'État, est la même qu'en {p0} : {pctInt(part(/^Cotisations sociales/, p1))}.
+    Celle des impôts affectés a doublé, de {pctInt(part(/^ITAF/, p0))} à {pctInt(part(/^ITAF/, p1))}, pendant que les transferts d'autres organismes et la contribution de l'État reculaient.
+  </p>
+  <Chart id="retraites-ressources" />
+
+  <h3 id="solde"><span class="num">2.2</span>Déficit ou excédent</h3>
+  <p>
+    En {y}, il manque {fmt.dec1(Math.abs(soldeMd))} Md€ au système de retraite, soit {fmt.pct(Math.abs(c1.solde))} du PIB, hors produits financiers. Le système a été en déficit après la crise de 2008,
+    jusqu'à {fmt.pct(Math.abs(an(2010).solde))} du PIB en 2010, puis proche de l'équilibre de 2021 à 2023, avant de repasser en déficit.
+  </p>
+  <p>
+    Ce solde <strong>dépend d'une convention</strong>. Chaque année, l'État verse ce qu'il faut pour équilibrer le régime de ses fonctionnaires
+    ({fmt.md(g("etat-employeur").total)}) et les régimes spéciaux ({fmt.md(g("subventions").total)}). Ces régimes ont donc un solde nul par construction,
+    et ces versements comptent comme des ressources, alors qu'ils pèsent sur le budget de l'État. D'autres conventions, qui traitent ces versements
+    autrement, donnent un solde différent. Le montant total des dépenses, lui, ne dépend pas de ce choix.
+  </p>
+  <Chart id="retraites-solde" />
+
+  <h2 id="demographie"><span class="num">3</span>Actifs et retraités</h2>
+  <p>
+    Le nombre de retraités est passé de {millions(e0.ensemble / 1000)} fin {e0.year} à {millions(e1.ensemble / 1000)} fin {e1.year}. Le nombre de cotisants augmente aussi, mais moins vite :
+    on comptait {fmt.dec1(cot0.rapport)} cotisants pour un retraité en {cot0.year}, et {fmt.dec1(cotObs.rapport)} en {cotObs.year}.
+  </p>
+  <p>
+    La raison principale est l'âge de la population. Les générations nombreuses du baby-boom sont arrivées à la retraite, et on vit plus longtemps. Il y avait
+    {fmt.dec1(dem0.rapport)} personnes de 20 à 64 ans pour une personne de 65 ans ou plus en {dem0.year}. Il y en a {fmt.dec1(de(2026).rapport)} en 2026,
+    et il y en aurait {fmt.dec1(demFin.rapport)} en {demFin.year}. À cette date, le COR prévoit {fmt.dec1(cotFin.rapport)} cotisant par retraité.
+  </p>
+  <Chart id="retraites-cotisants" />
+
+  <h2 id="pensions"><span class="num">4</span>Combien touchent les retraités</h2>
+
+  <h3 id="pension-moyenne"><span class="num">4.1</span>La pension moyenne</h3>
+  <p>
+    Fin {yp}, la pension personnelle est en moyenne de {euros(p("ensemble", yp).directe_brute)} bruts par mois, soit {euros(p("ensemble", yp).directe_nette)} nets. En ajoutant les
+    pensions de réversion, versées après le décès du conjoint, on arrive à {euros(p("ensemble", yp).totale_nette)} nets.
+  </p>
+  <p>
+    Les femmes touchent {euros(p("femmes", yp).directe_brute)} bruts et les hommes {euros(p("hommes", yp).directe_brute)}, soit un écart de {pctInt(ecart(yp, "directe_brute"))}. Il était de
+    {pctInt(ecart(yp0, "directe_brute"))} en {yp0} : les femmes qui prennent leur retraite aujourd'hui ont davantage travaillé que leurs aînées. Les pensions de réversion, versées surtout
+    à des femmes, ramènent l'écart à {pctInt(ecart(yp, "totale_brute"))}. Depuis {yp0}, la pension moyenne a augmenté, au-delà de l'inflation, de {pctInt(constante("femmes"))} pour les femmes
+    et de {pctInt(constante("hommes"))} pour les hommes.
+  </p>
+  <Chart id="retraites-pension-moyenne" />
+
+  <h3 id="repartition"><span class="num">4.2</span>Petites et grandes pensions</h3>
+  <p>
+    Fin 2020, {pctInt(sous1000("femmes"))} des femmes et {pctInt(sous1000("hommes"))} des hommes avaient une pension personnelle inférieure ou égale à 1 000 € bruts par mois. À l'autre bout,
+    {pctInt(sur3000("hommes"))} des hommes et {pctInt(sur3000("femmes"))} des femmes dépassaient 3 000 €. Une petite pension ne signifie pas toujours un faible niveau de vie : certains retraités n'ont travaillé
+    que quelques années en France, d'autres vivent avec un conjoint mieux pensionné. Parmi les carrières complètes, les très petites pensions sont rares.
+  </p>
+  <Chart id="retraites-distribution" />
+
+  <h3 id="regimes"><span class="num">4.3</span>Selon le régime</h3>
+  <p>
+    La pension moyenne va de {euros(regime("Exploitants agr.").ensemble)} pour les exploitants agricoles à {euros(regime("Prof. libérales").ensemble)} pour les professions libérales. Elle est de {euros(regime("Régime général").ensemble)} pour les
+    retraités du régime général et de {euros(regime("État, civils").ensemble)} pour les fonctionnaires civils de l'État. Ces écarts ne mesurent pas la générosité
+    des règles : les métiers, les salaires et la durée des carrières diffèrent beaucoup. À carrière complète, l'écart entre ces deux derniers groupes passe
+    de {euros(regime("État, civils").ensemble - regime("Régime général").ensemble)} à {euros(regime("État, civils", "complete").ensemble - regime("Régime général", "complete").ensemble)}.
+  </p>
+  <Chart id="retraites-regimes" />
+
+  <h2 id="niveau-de-vie"><span class="num">5</span>Le niveau de vie des retraités</h2>
+
+  <h3 id="niveau"><span class="num">5.1</span>Par rapport à la population</h3>
+  <p>
+    Pour comparer les situations, on regarde le <strong>niveau de vie</strong> : tous les revenus du ménage, après impôts et prestations, rapportés au nombre de personnes qui y vivent.
+    En {n1.year}, celui des retraités est de {fmt.int(n1.rapport)} % de la moyenne de la population. En {n0.year}, il n'était que de {pctInt(n0.rapport)}.
+    Il a atteint son maximum en {nMax.year} ({pctInt(nMax.rapport)}).
+  </p>
+  <p>
+    Les retraités sont plus souvent propriétaires et n'ont en général plus d'emprunt à rembourser. En comptant cet avantage, le COR estime leur niveau de vie à {pctInt(loyers.retraites)} de la moyenne.
+    À l'avenir, comme les pensions suivent les prix et non les salaires, elles devraient augmenter moins vite que les revenus du travail. Après une remontée passagère ({pctInt(nRebond.rapport)} en {nRebond.year}), le niveau de vie relatif des
+    retraités reviendrait à {pctInt(nFin.rapport)} en {nFin.year}. Une baisse relative n'est pas une baisse du pouvoir d'achat : elle signifie que les pensions progressent moins vite que les autres revenus.
+  </p>
+  <Chart id="retraites-niveau-de-vie" />
+
+  <h3 id="pauvrete"><span class="num">5.2</span>La pauvreté</h3>
+  <p>
+    En {ypv}, {fmt.pct(pv("retraites"))} des retraités vivent sous le seuil de pauvreté, contre {fmt.pct(pv("ensemble"))} de l'ensemble de la population et {fmt.pct(pv("enfants"))} des moins de 18 ans.
+    Le taux est plus élevé pour les femmes retraitées ({fmt.pct(pv("retraitees-femmes"))}) que pour les hommes ({fmt.pct(pv("retraites-hommes"))}). Il a augmenté depuis son point bas
+    de {pvMin.year} ({fmt.pct(pvMin.taux)}), mais une partie de cette hausse peut venir de changements dans l'enquête.
+  </p>
+  <Chart id="retraites-pauvrete" />
+
+  <h3 id="revenu-europe"><span class="num">5.3</span>Comparaison européenne</h3>
+  <p>
+    En France, le niveau de vie médian des 65 ans ou plus équivaut à {pctInt(val("revenu-65", "FR", yr))} de celui des moins de 65 ans dans l'enquête de {yr}, contre {pctInt(val("revenu-65", "EU27_2020", yr))} dans l'Union européenne
+    et {pctInt(val("revenu-65", "DE", yr))} en Allemagne. C'est le {ordinal(iRev + 1)} niveau des quinze pays comparés{iRev > 0 ? `, derrière ${liste(devantRev)}` : ""}.
+  </p>
+  <Chart id="retraites-europe-revenu" />
+
+  <h2 id="age"><span class="num">6</span>À quel âge part-on</h2>
+
+  <h3 id="age-depart"><span class="num">6.1</span>L'âge de départ</h3>
+  <p>
+    En {ya}, l'âge moyen de départ est de {ans(ad("ensemble", ya))} : {ans(ad("femmes", ya))} pour les femmes et {ans(ad("hommes", ya))} pour les hommes. Il a augmenté
+    d'environ {fmt.dec1(ad("ensemble", ya) - adMin.age)} ans depuis {adMin.year}, surtout après la réforme de 2010, qui a relevé l'âge légal de 60 à 62 ans.
+    À législation inchangée, le COR prévoit qu'il se stabilise autour de {ans(ageFin.age)}.
+  </p>
+  <Chart id="retraites-age-depart" />
+
+  <h3 id="age-legal"><span class="num">6.2</span>L'âge légal et la suspension de la réforme</h3>
+  <p>
+    La réforme de 2023 prévoyait de porter l'âge légal de 62 à 64 ans, au rythme de trois mois par génération. La loi de financement de la sécurité sociale pour 2026 a
+    <a href="https://www.service-public.gouv.fr/particuliers/actualites/A18825">suspendu cette hausse</a> jusqu'au 1er janvier 2028. Les personnes nées en 1964 peuvent ainsi partir à {ageTexte(lg(1964).age_suspension)}, au lieu
+    de {ageTexte(lg(1964).age_reforme)}. Le changement s'applique aux pensions qui débutent à partir du 1er septembre 2026.
+  </p>
+  <p>
+    La suspension décale le calendrier, elle ne supprime pas la réforme. Si aucune nouvelle loi n'est votée, l'âge légal recommencera à augmenter et atteindra 64 ans pour les personnes
+    nées en {plein("age_suspension")}, au lieu de {plein("age_reforme")}. L'âge légal n'est pas l'âge de la pension complète : il faut aussi avoir cotisé assez longtemps, jusqu'à {lg(1966).duree_suspension} trimestres
+    (43 ans) à partir de la génération 1966, ou attendre 67 ans.
+  </p>
+  <Chart id="retraites-age-legal" />
+
+  <h3 id="duree"><span class="num">6.3</span>Le temps passé à la retraite</h3>
+  <p>
+    Les femmes nées en 1950 passeraient en moyenne {ans(du("femmes", 1950))} à la retraite et les hommes {ans(du("hommes", 1950))}. L'écart vient surtout de l'espérance de vie, plus longue pour les femmes. La durée la plus longue observée concerne les femmes nées
+    en {max("femmes").generation} ({ans(max("femmes").duree)}) et les hommes nés en {max("hommes").generation} ({ans(max("hommes").duree)}). Pour les générations suivantes, l'âge de départ a reculé plus vite que
+    l'espérance de vie n'a augmenté : la durée baisserait jusqu'à {ans(creux("femmes").duree)} pour les femmes nées en {creux("femmes").generation} et {ans(creux("hommes").duree)} pour les hommes nés en {creux("hommes").generation}. Elle remonterait ensuite,
+    si l'espérance de vie continue d'augmenter comme le prévoit l'Insee.
+  </p>
+  <Chart id="retraites-duree" />
+
+  <h2 id="avenir"><span class="num">7</span>Et d'ici {fin.year} ?</h2>
+
+  <h3 id="projection"><span class="num">7.1</span>La projection de référence</h3>
+  <p>
+    Chaque année, le Conseil d'orientation des retraites calcule ce que deviendraient les comptes si les lois ne changeaient pas. Dans son scénario de référence, les dépenses restent proches de
+    14 % du PIB jusqu'en 2045 ({fmt.pct(an(2045).depenses)}), puis montent à {fmt.pct(fin.depenses)} en {fin.year}. Les ressources, elles, passent de {fmt.pct(c1.ressources)} à {fmt.pct(fin.ressources)}.
+    Le déficit serait de {fmt.pct(-an(2030).solde)} du PIB en 2030, {fmt.pct(-an(2045).solde)} en 2045 et {fmt.pct(-fin.solde)} en {fin.year}.
+  </p>
+  <p>
+    Deux mécanismes jouent en sens contraire sur les dépenses. Le vieillissement les augmente, tandis que l'indexation des pensions sur les prix les freine quand les salaires progressent plus vite que l'inflation.
+    La baisse des ressources vient surtout de l'État : ses versements pour les fonctionnaires et les régimes spéciaux diminuent avec les besoins de ces régimes.
+  </p>
+  <Chart id="retraites-projection" />
+
+  <h3 id="hypotheses"><span class="num">7.2</span>Le poids des hypothèses</h3>
+  <p>
+    Une projection à plus de quarante ans n'est pas une prévision. En changeant une seule hypothèse, le solde de {fin.year} varie de {signe(Math.min(...extremes))} % à {signe(Math.max(...extremes))} % du PIB, contre {signe(fin.solde)} %
+    dans le scénario de référence. Une fécondité de 1,7 enfant par femme, un solde migratoire plus élevé ou une productivité plus forte réduisent le déficit. Une fécondité de 1,2 enfant ou une espérance de vie plus longue
+    l'aggravent. Dans tous les cas présentés ici, le système reste en déficit en {fin.year} à législation inchangée.
+  </p>
+  <Chart id="retraites-sensibilite" />
+
+  <h3 id="leviers"><span class="num">7.3</span>Les leviers</h3>
+  <p>
+    Pour équilibrer un système par répartition, il existe trois grands leviers. Le COR calcule ce que chacun demanderait s'il était <strong>utilisé seul</strong> pour ramener le solde à zéro
+    en {fin.year}, par rapport à ce qui est déjà prévu :
+  </p>
+  <ul>
+    <li><strong>L'âge de départ</strong> : partir en moyenne {fmt.dec1(dAge)} ans plus tard, alors que l'âge moyen atteindrait déjà {ans(le("age", "reference"))}.</li>
+    <li><strong>Le niveau des pensions</strong> : une pension moyenne inférieure de {pctInt(dPension)}, par rapport aux revenus d'activité.</li>
+    <li><strong>Les prélèvements</strong> : un taux de prélèvement sur les revenus d'activité plus élevé de {pts(dTaux)}.</li>
+  </ul>
+  <p>
+    Ces leviers peuvent se combiner, et chacun a d'autres effets sur l'emploi, les salaires ou les comptes publics que ce calcul ne mesure pas. Un déficit peut aussi être financé par d'autres recettes publiques ou par la dette.
+    Le choix entre ces options est politique : il revient à décider comment répartir l'effort entre actifs et retraités, et entre générations.
+  </p>
+
+  <h2 id="donnees"><span class="num">8</span>À propos des données</h2>
+  <p>
+    <strong>Périmètre.</strong> Les dépenses et les ressources portent sur l'ensemble des régimes obligatoires, de base et complémentaires, y compris le Fonds de solidarité vieillesse, mais sans la retraite additionnelle
+    de la fonction publique. L'épargne retraite individuelle ou d'entreprise n'est pas comptée. Les données de {y} peuvent encore être révisées.
+  </p>
+  <p>
+    <strong>Projections.</strong> Elles datent de juin 2026 et tiennent compte de la suspension de la réforme de 2023. Elles ne comprennent pas les mesures de la
+    <a href="https://www.assemblee-nationale.fr/dyn/17/dossiers/PLFSS_2027">loi de financement de la sécurité sociale pour 2027</a>, adoptée par le Parlement en décembre 2026.
+  </p>
+  <p>
+    <strong>Pensions.</strong> Les montants de la Drees sont des moyennes pour les retraités résidant en France qui ont une pension personnelle, dans un ou plusieurs régimes. Sauf mention contraire, ils sont bruts, c'est-à-dire avant CSG et cotisation maladie.
+    Les données de 2018 et 2019 sont fragiles, et une rupture de série a lieu en 2020 pour le nombre de retraités. La répartition des pensions par tranche vient d'une enquête menée tous les quatre ans : la dernière
+    vague disponible à ce niveau de détail porte sur fin 2020.
+  </p>
+  <p>
+    <strong>Niveau de vie et pauvreté.</strong> Les données viennent des enquêtes Revenus fiscaux et sociaux de l'Insee, reprises par le COR. Elles portent sur la France métropolitaine et sur les personnes vivant dans un logement ordinaire, donc pas
+    sur les résidents de maisons de retraite. Plusieurs changements de méthode, en 1996 et en 2020 notamment, limitent les comparaisons dans le temps.
+  </p>
+  <p>
+    <strong>Sources.</strong> Les comptes, les projections et les indicateurs de niveau de vie viennent du <a href={URL_COR}>rapport annuel du Conseil d'orientation des retraites</a> (juin 2026), qui s'appuie sur
+    l'Insee, la Drees et les régimes. Le montant des pensions, l'âge de départ et le nombre de retraités viennent de la Drees
+    (<a href={URL_DREES}>Les retraités et les retraites, édition 2026</a>). Les comparaisons européennes viennent d'Eurostat
+    (<a href="https://ec.europa.eu/eurostat/databrowser/view/spr_exp_pens/default/table">spr_exp_pens</a> et
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/ilc_pnp2/default/table">ilc_pnp2</a>). Les montants en milliards d'euros de la section 1.1 sont un calcul de notre part, à partir de la part du PIB donnée par le COR et du PIB publié par Eurostat d'après l'Insee.
+  </p>
+</Base>

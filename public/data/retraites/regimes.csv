@@ -1,0 +1,31 @@
+regime,carriere,femmes,hommes,ensemble
+Ensemble des retraités de droit direct,toutes,1380,2190,1750
+Ensemble des retraités de droit direct,complete,1770,2390,2100
+"Retraités de droit direct d'un régime de base, dont :",toutes,1390,2200,1760
+"Retraités de droit direct d'un régime de base, dont :",complete,1770,2390,2100
+régime général à titre principal,toutes,1200,2120,1610
+régime général à titre principal,complete,1650,2350,2020
+autre régime de salarié à titre principal,toutes,2060,2500,2270
+autre régime de salarié à titre principal,complete,2280,2680,2490
+FPE civils,toutes,2390,2820,2570
+FPE civils,complete,2580,2960,2750
+FPE militaires,toutes,1580,2330,2260
+FPE militaires,complete,2370,2940,2920
+CNRACL,toutes,1790,2050,1860
+CNRACL,complete,1960,2090,2010
+MSA salariés,toutes,1430,1920,1720
+MSA salariés,complete,1860,2190,2070
+Régimes spéciaux,toutes,2370,2840,2740
+Régimes spéciaux,complete,2780,3010,2970
+autre régime de non-salarié à titre principal,toutes,1070,1750,1420
+autre régime de non-salarié à titre principal,complete,1160,1670,1430
+MSA non-salariés,toutes,820,1130,970
+MSA non-salariés,complete,920,1160,1040
+Professions libérales,toutes,2160,3260,2840
+Professions libérales,complete,2540,3680,3220
+aucun régime principal,toutes,1640,2550,2200
+aucun régime principal,complete,1910,2760,2450
+Monopensionnés d'un régime de base,toutes,1310,2150,1680
+Monopensionnés d'un régime de base,complete,1750,2390,2080
+Polypensionnés de régimes de base,toutes,1630,2310,1970
+Polypensionnés de régimes de base,complete,1830,2400,2140

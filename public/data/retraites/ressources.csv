@@ -1,0 +1,16 @@
+groupe,poste,year,milliards_eur
+cotisations,Cotisations non-salariés,2025,14.507
+cotisations,Cotisations salariés,2025,100.881
+cotisations,Cotisations employeurs (hors opérateurs de l'État),2025,154.584
+cotisations,Cotisations des opérateurs de l'État,2025,7.074
+etat-employeur,Contributions d'équilibre (dont cotisations imputées au sens de la CN),2025,49.301
+impots,CSG,2025,21.942
+impots,ITAF sur revenus d'activité (forfait social et taxe sur les salaires),2025,17.935
+impots,ITAF sur la consommation (dont transferts de TVA à l'Agirc-Arrco),2025,17.428
+impots,Autres ITAF,2025,7.39
+transferts,Dont CNAF,2025,11.246
+transferts,Dont Unédic,2025,3.878
+transferts,Autres transferts externes,2025,1.336
+subventions,Subventions équilibre,2025,7.687
+autres,Produits financiers,2025,5.637
+autres,Autres produits,2025,1.409

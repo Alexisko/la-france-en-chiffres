@@ -68,7 +68,7 @@ const PART_MONTANT = ["Part du PIB", "Montant"];
 export const soldePib = (rows) => rows.map((r) => ({ ...r, pct: (100 * r.milliards_eur) / r.pib_milliards_eur }));
 
 // PIB en milliards d'euros par année
-const pibMd = (pib) => new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
+export const pibMd = (pib) => new Map(pib.filter((r) => r.unit === "CP_MEUR").map((r) => [r.year, r.value / 1000]));
 
 // Dette en milliards d'euros constants (euros de l'année de base du déflateur)
 export function detteConstante(dette, pib) {
@@ -135,17 +135,16 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
 export const moisAnnee = (r) => `${MOIS[r.month - 1]} ${r.year}`;
 
 // Écarte verticalement des étiquettes de fin de ligne pour qu'elles ne se chevauchent pas
-function ecarter(fin, ecart) {
+export function ecarter(fin, ecart) {
   fin.sort((a, b) => a.value - b.value);
   fin.forEach((r, i) => (r.ly = i === 0 ? r.value : Math.max(r.value, fin[i - 1].ly + ecart)));
   return fin;
 }
 
-const VUE_EUROPE = [{ key: "vue", options: [["barres", "Dernière année"], ["evolution", "Évolution"]] }];
+export const VUE_EUROPE = [{ key: "vue", options: [["barres", "Dernière année"], ["evolution", "Évolution"]] }];
 
 // Courbes de tous les pays, France et UE mises en avant
-function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
-  const format1 = domain[0] < 0 ? soldePct : pc1;
+export function evolutionEurope(pc, { width, domain, format, seuil, ticks, format1 = domain[0] < 0 ? soldePct : pc1, label = "% du PIB", mesure = "en % du PIB" }) {
   const etroit = width < 600;
   const autres = pc.filter((r) => r.geo !== "FR" && r.geo !== "EU27_2020");
   const fr = pc.filter((r) => r.geo === "FR"), ue = pc.filter((r) => r.geo === "EU27_2020");
@@ -154,11 +153,11 @@ function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
     marginLeft: 54,
     marginRight: etroit ? 104 : 120,
     height: 440,
-    y: { grid: true, label: "% du PIB", tickFormat: ticks, domain },
+    y: { grid: true, label, tickFormat: ticks, domain },
     x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
     marks: [
       domain[0] < 0 ? Plot.ruleY([0], { stroke: "var(--ink)" }) : null,
-      Plot.ruleY([seuil], { stroke: ROUGE, strokeDasharray: "2 3" }),
+      seuil == null ? null : Plot.ruleY([seuil], { stroke: ROUGE, strokeDasharray: "2 3" }),
       Plot.lineY(autres, { x: "year", y: "value", z: "geo", stroke: MUTED, strokeWidth: 1.2, clip: true }),
       Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
       Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
@@ -168,7 +167,7 @@ function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
       const valeur = (l) => l.find((q) => q.year === r.year);
       const ref = [["France", valeur(fr), ACCENT], ["Union européenne (27)", valeur(ue), "var(--ink-2)"]];
       return {
-        titre: `${r.year}, en % du PIB`,
+        titre: `${r.year}, ${mesure}`,
         lignes: [
           ...(r.geo === "FR" || r.geo === "EU27_2020" ? [] : [{ nom: r.pays, couleur: MUTED, valeurs: [format1(r.value)], fort: true }]),
           ...ref.filter(([, q]) => q).map(([nom, q, couleur]) => ({ nom, couleur, valeurs: [format1(q.value)], fort: q.geo === r.geo })),
@@ -179,8 +178,8 @@ function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
 }
 const europe = (rows, item) => rows.filter((r) => r.na_item === item).map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
 // Sur écran étroit, « UE (27) » plutôt que le nom complet
-const nomCourt = (d, width) => (width < 600 ? d.map((r) => (r.geo === "EU27_2020" ? { ...r, pays: "UE (27)" } : r)) : d);
-const couleurPays = (r) => (r.geo === "FR" ? ACCENT : r.geo === "EU27_2020" ? "var(--ink-2)" : MUTED);
+export const nomCourt = (d, width) => (width < 600 ? d.map((r) => (r.geo === "EU27_2020" ? { ...r, pays: "UE (27)" } : r)) : d);
+export const couleurPays = (r) => (r.geo === "FR" ? ACCENT : r.geo === "EU27_2020" ? "var(--ink-2)" : MUTED);
 
 export const charts = [
   {
