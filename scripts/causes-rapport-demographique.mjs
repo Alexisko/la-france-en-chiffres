@@ -4,6 +4,10 @@
 //   naissances : 2,1 enfants par femme (renouvellement des générations) depuis l'année de départ
 //   migrations : aucune entrée ni sortie depuis l'année de départ
 // Écrit public/data/retraites/causes-*.csv.
+// Le même modèle sert à trois autres calculs :
+//   personnes-a-charge.csv : jeunes et seniors pour 100 personnes de 20 à 64 ans
+//   age-partage.csv        : âge de départ qui garderait le partage actuel entre années de travail et de retraite
+//   croissance.csv         : ce que la hausse de la productivité laisserait à chaque actif, une fois les retraites payées
 //
 // Usage : npm run data:retraites-causes
 // Entrées : scripts/data/onu-france-*.csv, extraits des World Population Prospects 2024 de l'ONU (France
@@ -75,15 +79,16 @@ const mortalite = (y) => (y <= DERNIERE ? mx.get(y) : [0, 1].map((s) => ajuster(
 
 const rapport = (p) => (somme(p[0], 20, 65) + somme(p[1], 20, 65)) / (somme(p[0], 65) + somme(p[1], 65));
 
-// `reel` : [vie, naissances, migrations], vrai si la cause suit son évolution réelle. Rapport au 1er janvier.
-function simuler(base, reel, reference = RENOUVELLEMENT, fin = FIN) {
+// `reel` : [vie, naissances, migrations], vrai si la cause suit son évolution réelle. Population au 1er janvier,
+// résumée par `mesure` (par défaut, le rapport entre les 20-64 ans et les 65 ans ou plus).
+function simuler(base, reel, reference = RENOUVELLEMENT, fin = FIN, mesure = rapport) {
   const [vie, naissances, migre] = reel;
   let p = pop.get(base - 1);
-  const out = new Map([[base, rapport(p)]]);
+  const out = new Map([[base, mesure(p)]]);
   for (let y = base; y < fin; y++) {
     const enfants = naissances ? fecondite.get(y) ?? INSEE.transition[y] ?? INSEE.fecondite : reference;
     p = vieillir(p, mortalite(vie ? y : base), enfants, ages.get(y), migre ? migrations.get(y) ?? migrationsFutures : null);
-    out.set(y + 1, rapport(p));
+    out.set(y + 1, mesure(p));
   }
   return out;
 }
@@ -133,6 +138,61 @@ function esperance65(m) {
 await writeFile(`${D}causes-esperance.csv`, csv("year,sexe,esperance_65", [BASE, DERNIERE]
   .flatMap((y) => ["hommes", "femmes"].map((s, i) => [y, s, +esperance65(mortalite(y)[i]).toFixed(2)]))));
 
+// Personnes de moins de `age` ans, l'âge pouvant être décimal
+const moinsDe = (p, age) => {
+  const a = Math.floor(age);
+  return p.reduce((t, q) => t + somme(q, 0, a) + (age - a) * (q[a] ?? 0), 0);
+};
+const populations = simuler(BASE, [1, 1, 1], RENOUVELLEMENT, FIN, (p) => p);
+
+// Jeunes et seniors pour 100 personnes de 20 à 64 ans
+await writeFile(`${D}personnes-a-charge.csv`, csv("year,type,jeunes,seniors", [...populations].map(([y, p]) => {
+  const jeunes = moinsDe(p, 20), actifs = moinsDe(p, 65) - jeunes, seniors = moinsDe(p, AGES) - jeunes - actifs;
+  return [y, y <= AUJOURDHUI ? "obs" : "proj", +((100 * jeunes) / actifs).toFixed(2), +((100 * seniors) / actifs).toFixed(2)];
+})));
+
+// Âge de départ qui garde constant le rapport entre années de retraite et années de travail, avec la mortalité de
+// chaque année et une carrière commencée à 21 ans. Point de départ : l'âge moyen observé par le COR.
+const projection = csvParse(await readFile(`${D}age-projection.csv`, "utf8"), autoType);
+const depart = projection.filter((r) => r.type === "obs").at(-1);
+const DEBUT_CARRIERE = 21;
+function anneesVecues(m) {
+  const survie = [1, Math.exp(-0.92 * m[0])];
+  for (let a = 1; a < AGES - 1; a++) survie.push(survie[a] * Math.exp(-m[a]));
+  const cumul = [0];
+  for (let a = 0; a < AGES - 1; a++) cumul.push(cumul[a] + (survie[a] + survie[a + 1]) / 2);
+  const total = cumul[AGES - 1] + survie[AGES - 1] / m[AGES - 1];
+  const jusque = (x) => { const a = Math.floor(x); return cumul[a] + (x - a) * (cumul[a + 1] - cumul[a]); };
+  return { total, jusque };
+}
+function retraiteSurTravail(m, age, debut) {
+  const { total, jusque } = anneesVecues(m);
+  return (total - jusque(age)) / (jusque(age) - jusque(debut));
+}
+function agePartage(y, s, debut = DEBUT_CARRIERE) {
+  const cible = retraiteSurTravail(mortalite(depart.year)[s], depart.age, debut);
+  let [bas, haut] = [55, 80];
+  for (let i = 0; i < 50; i++) { const x = (bas + haut) / 2; if (retraiteSurTravail(mortalite(y)[s], x, debut) > cible) bas = x; else haut = x; }
+  return bas;
+}
+const partage = (y, debut) => (agePartage(y, 0, debut) + agePartage(y, 1, debut)) / 2;
+await writeFile(`${D}age-partage.csv`, csv("year,age,hommes,femmes", projection.filter((r) => r.year >= depart.year)
+  .map(({ year }) => [year, partage(year), agePartage(year, 0), agePartage(year, 1)].map((v, i) => (i ? +v.toFixed(2) : v)))));
+
+// Revenu restant à chaque actif après les retraites, indice 100 en `depart.year`. L'emploi à chaque âge ne change pas,
+// tous les plus de 20 ans travaillent jusqu'à l'âge de départ avec le même taux d'emploi, et la pension moyenne suit les salaires.
+const poids0 = csvParse(await readFile(`${D}comptes.csv`, "utf8"), autoType).find((r) => r.serie === "depenses" && r.year === depart.year).pct_pib / 100;
+const retraitesParActif = (y, age) => {
+  const p = populations.get(y), actifs = moinsDe(p, age) - moinsDe(p, 20);
+  return (moinsDe(p, AGES) - moinsDe(p, age)) / actifs;
+};
+const AGES_2070 = { inchange: depart.age, "droit-actuel": projection.find((r) => r.year === FIN).age, partage: partage(FIN) };
+await writeFile(`${D}croissance.csv`, csv("productivite,scenario,age,pct_pib,indice", [0.2, 0.7, 1].flatMap((g) => Object.entries(AGES_2070).map(([k, age]) => {
+  const poids = (poids0 * retraitesParActif(FIN, age)) / retraitesParActif(depart.year, depart.age);
+  return [g, k, +age.toFixed(2), +(100 * poids).toFixed(2), +((100 * (1 + g / 100) ** (FIN - depart.year) * (1 - poids)) / (1 - poids0)).toFixed(2)];
+}))));
+
 // Contrôles
+console.log("Âge de partage constant en 2070, carrière commencée à 20, 21 ou 23 ans :", [20, 21, 23].map((d) => partage(FIN, d).toFixed(2)).join(" / "));
 console.log("Espérance de vie :", [BASE, DERNIERE, FIN].map((y) => `${y} : ${mortalite(y).map((m) => esperance(m).toFixed(1)).join(" / ")}`).join(", "));
 console.log("Rapport en 2070 (Insee : 1,615) :", simuler(BASE, [1, 1, 1]).get(FIN).toFixed(3));

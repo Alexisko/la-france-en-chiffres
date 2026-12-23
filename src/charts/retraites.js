@@ -25,11 +25,15 @@ const SENSIBILITE = `${DIR}/sensibilite.csv`;
 const OCDE = `${DIR}/ocde.csv`;
 const CAUSES_SCENARIOS = `${DIR}/causes-scenarios.csv`;
 const CAUSES_PARTS = `${DIR}/causes-contributions.csv`;
+const CHARGE = `${DIR}/personnes-a-charge.csv`;
+const PARTAGE = `${DIR}/age-partage.csv`;
+const CROISSANCE = `${DIR}/croissance.csv`;
 const PIB = "/data/depenses-publiques/pib.csv";
 
 export const URL_COR = "https://www.cor-retraites.fr/rapports-du-cor/rapport-annuel-cor-juin-2026-evolutions-perspectives-retraites-france";
 export const URL_DREES = "https://drees.solidarites-sante.gouv.fr/publications-communique-de-presse/panoramas-de-la-drees/261014-les-retraites-et-les-retraites-edition-2026";
 export const URL_ONU = "https://population.un.org/wpp/";
+export const URL_CAE = "https://cae-eco.fr/static/pdf/CAE094_Productivite_260917.pdf";
 const onu = { name: "calcul de notre part d'après l'ONU, World Population Prospects 2024, et les hypothèses centrales de l'Insee après 2023", url: URL_ONU };
 const cor = (detail) => ({ name: `Conseil d'orientation des retraites (COR), rapport annuel de juin 2026, ${detail}`, url: URL_COR });
 const drees = (detail) => ({ name: `Drees, Les retraités et les retraites, édition 2026, ${detail}`, url: URL_DREES });
@@ -410,6 +414,48 @@ export const charts = [
     },
   },
   {
+    id: "retraites-personnes-a-charge",
+    title: "Moins d'enfants, plus de seniors",
+    subtitle: "Nombre de jeunes et de seniors pour 100 personnes de 20 à 64 ans.",
+    data: CHARGE,
+    source: onu,
+    notes: "Les barres de 2040, 2055 et 2070 sont des projections. Ce calcul ne tient compte que des âges, pas de l'emploi : il donne le même poids à un enfant et à un senior. France métropolitaine, au 1er janvier.",
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const annees = [1970, 1985, 2000, 2010, 2024, 2040, 2055, 2070].filter((y) => !etroit || ![1985, 2055].includes(y));
+      const d = annees.map((y) => rows.find((r) => r.year === y)).map((r) => ({ ...r, an: String(r.year), total: r.jeunes + r.seniors }));
+      const parts = d.flatMap((r) => [
+        { ...r, y1: 0, y2: r.seniors, v: r.seniors, nom: "seniors" },
+        { ...r, y1: r.seniors, y2: r.total, v: r.jeunes, nom: "jeunes" },
+      ]);
+      const opacite = (r) => (r.type === "proj" ? 0.6 : 1);
+      return {
+        marginLeft: etroit ? 8 : 120,
+        marginRight: 8,
+        marginTop: 24,
+        height: 340,
+        x: { label: null, domain: d.map((r) => r.an), padding: 0.25 },
+        y: { axis: null, domain: [0, etroit ? 104 : 98] },
+        marks: [
+          Plot.barY(parts, { x: "an", y1: "y1", y2: "y2", fill: (r) => (r.nom === "seniors" ? ACCENT : MUTED), fillOpacity: opacite }),
+          Plot.ruleY([0], { stroke: ENCRE }),
+          Plot.text(parts, { x: "an", y: (r) => (r.y1 + r.y2) / 2, text: (r) => fmt.int(r.v), fill: (r) => (r.nom === "seniors" ? "white" : ENCRE) }),
+          Plot.text(d, { x: "an", y: "total", text: (r) => fmt.int(r.total), dy: -10, fontWeight: 700 }),
+          etroit ? null : Plot.text(parts.slice(0, 2), { x: "an", y: (r) => (r.y1 + r.y2) / 2, text: (r) => (r.nom === "seniors" ? "65 ans ou plus" : "Moins de 20 ans"), textAnchor: "end", dx: -38, fontWeight: 600, fill: (r) => (r.nom === "seniors" ? ACCENT : ENCRE) }),
+          etroit ? Plot.text([["65 ans ou plus (en bas) et moins de 20 ans (en haut)"]], { frameAnchor: "top", dy: -20, text: (r) => r[0] }) : null,
+        ],
+        bulle: { data: d, x: "an", y: "total", pointeur: "x", contenu: (r) => ({
+          titre: `${r.year}${mentionProjete(r)}`,
+          lignes: [
+            { nom: "Moins de 20 ans", couleur: MUTED, valeurs: [fmt.dec1(r.jeunes)] },
+            { nom: "65 ans ou plus", couleur: ACCENT, valeurs: [fmt.dec1(r.seniors)] },
+          ],
+          total: { nom: "Pour 100 personnes de 20 à 64 ans", valeurs: [fmt.dec1(r.total)] },
+        }) },
+      };
+    },
+  },
+  {
     id: "retraites-pension-moyenne",
     title: "La pension moyenne des femmes et des hommes",
     subtitle: "Pension brute mensuelle par retraité résidant en France, tous régimes confondus, au 31 décembre.",
@@ -741,12 +787,38 @@ export const charts = [
   {
     id: "retraites-duree",
     title: "Le temps passé à la retraite",
-    subtitle: "Durée moyenne de retraite selon l'année de naissance, en années. En tirets : projection.",
-    data: DUREE,
+    subtitle: "Durée moyenne de retraite selon l'année de naissance. Seconde vue : âge moyen de départ qui garderait le partage de 2025 entre années de travail et de retraite.",
+    data: [DUREE, AGE_PROJ, PARTAGE],
     source: cor("figure 3.29, d'après la Drees"),
-    notes: "Retraités de droit direct résidant en France ou à l'étranger. Scénario de référence du COR : la partie projetée dépend de l'espérance de vie future. L'axe vertical ne part pas de zéro.",
-    plot: (rows, state, width = 800) => {
+    notes: "Retraités de droit direct résidant en France ou à l'étranger. Scénario de référence du COR : la partie projetée dépend de l'espérance de vie future. Première vue : la projection est en tirets. Seconde vue : projection du COR à lois inchangées, et calcul de notre part à partir de la mortalité (ONU et Insee). Les axes verticaux ne partent pas de zéro.",
+    controls: [{ key: "vue", options: [["duree", "Durée de retraite"], ["partage", "Âge à partage constant"]] }],
+    plot: ([rows, proj, partage], state, width = 800) => {
       const etroit = width < 600;
+      if (state.vue === "partage") {
+        const p = proj.filter((r) => r.year >= partage[0].year);
+        const v = new Map(partage.map((r) => [r.year, r.age]));
+        const [a, b] = [partage.at(-1), p.at(-1)];
+        const etiquette = (nom, r) => `${nom}${etroit ? "\n" : " "}${ans(r.age)}`;
+        return {
+          marginLeft: 54,
+          marginRight: etroit ? 116 : 186,
+          y: { grid: true, label: null, domain: [62, 67], ticks: 5, tickFormat: (t) => `${t} ans` },
+          x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
+          marks: [
+            Plot.lineY(p, { x: "year", y: "age", stroke: MUTED, strokeWidth: 2.5 }),
+            Plot.lineY(partage, { x: "year", y: "age", stroke: ACCENT, strokeWidth: 2.5 }),
+            Plot.text([a], { x: "year", y: "age", text: (r) => etiquette("Partage constant", r), textAnchor: "start", dx: 8, fill: ACCENT, fontWeight: 600 }),
+            Plot.text([b], { x: "year", y: "age", text: (r) => etiquette("Lois actuelles", r), textAnchor: "start", dx: 8, fontWeight: 600 }),
+          ],
+          bulle: { data: p.filter((r) => v.has(r.year)), x: "year", y: "age", contenu: (r) => ({
+            titre: `Âge moyen de départ en ${r.year}${mentionProjete(r)}`,
+            lignes: [
+              { nom: "Pour garder le partage actuel", couleur: ACCENT, valeurs: [ans(v.get(r.year))] },
+              { nom: "Avec les lois actuelles (COR)", couleur: MUTED, valeurs: [ans(r.age)] },
+            ],
+          }) },
+        };
+      }
       const d = rows.map((r) => ({ ...r, year: r.generation }));
       const v = new Map(d.map((r) => [`${r.sexe}|${r.year}`, r.duree]));
       const F = d.filter((r) => r.sexe === "femmes"), H = d.filter((r) => r.sexe === "hommes");
@@ -885,6 +957,42 @@ export const charts = [
             { nom: r.bas, valeurs: [f(r.b)] },
             { nom: `${r.centre} (référence)`, valeurs: [f(ref)], fort: true },
             { nom: r.haut, valeurs: [f(r.h)] },
+          ],
+        }) },
+      };
+    },
+  },
+  {
+    id: "retraites-croissance",
+    title: "Ce que la croissance laisserait aux actifs",
+    subtitle: "Hausse, de 2025 à 2070, du revenu qui reste à chaque actif une fois les retraites payées, selon l'âge moyen de départ en 2070 et la hausse de la productivité (boutons). Hors inflation.",
+    data: CROISSANCE,
+    source: { ...onu, name: "calcul de notre part d'après l'ONU, les hypothèses centrales de l'Insee et le rapport du COR de juin 2026" },
+    notes: "« Partage constant » : âge qui garde le rapport de 2025 entre années de retraite et années de travail. Les pensions sont supposées suivre les salaires, alors que les lois actuelles les font suivre les prix. Le taux d'emploi est supposé identique à tout âge avant le départ. 0,7 % par an est l'hypothèse de productivité du COR ; 0,2 % est le rythme observé de 2015 à 2025.",
+    controls: [{ key: "productivite", options: [["0.7", "+0,7\u00a0% par an"], ["0.2", "+0,2\u00a0% par an"], ["1", "+1,0\u00a0% par an"]] }],
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const NOMS = { inchange: "Âge de 2025", "droit-actuel": "Âge prévu (COR)", partage: "Partage constant" };
+      const nom = (r) => `${NOMS[r.scenario]}${etroit ? "\n" : " : "}${ans(r.age)}`;
+      const d = rows.filter((r) => r.productivite === Number(state.productivite)).map((r) => ({ ...r, nom: nom(r), gain: r.indice - 100 }));
+      return {
+        marginLeft: etroit ? 124 : 196,
+        marginRight: 56,
+        marginTop: 6,
+        marginBottom: 6,
+        height: 170,
+        x: { axis: null, domain: [0, Math.max(...rows.map((r) => r.indice)) - 100] },
+        y: { label: null, domain: d.map((r) => r.nom), padding: 0.3 },
+        marks: [
+          Plot.barX(d, { y: "nom", x: "gain", fill: ACCENT }),
+          Plot.ruleX([0], { stroke: ENCRE }),
+          Plot.text(d, { y: "nom", x: "gain", text: (r) => `+${pctInt(r.gain)}`, textAnchor: "start", dx: 6 }),
+        ],
+        bulle: { data: d, x: "gain", y: "nom", pointeur: "y", contenu: (r) => ({
+          titre: `Départ à ${ans(r.age)} en 2070`,
+          lignes: [
+            { nom: "Revenu par actif après les retraites", valeurs: [`+${pc1(r.gain)}`] },
+            { nom: "Part des retraites dans le PIB", valeurs: [pc1(r.pct_pib)] },
           ],
         }) },
       };
