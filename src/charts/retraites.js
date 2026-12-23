@@ -24,6 +24,7 @@ const AGE_PROJ = `${DIR}/age-projection.csv`;
 const AGE_LEGAL = `${DIR}/age-legal.csv`;
 const DUREE = `${DIR}/duree-retraite.csv`;
 const SENSIBILITE = `${DIR}/sensibilite.csv`;
+const OCDE = `${DIR}/ocde.csv`;
 const PIB = "/data/depenses-publiques/pib.csv";
 
 export const URL_COR = "https://www.cor-retraites.fr/rapports-du-cor/rapport-annuel-cor-juin-2026-evolutions-perspectives-retraites-france";
@@ -201,6 +202,72 @@ function barresEurope(pc, { width, format, seuil }) {
   };
 }
 const europe = (rows, k) => rows.filter((r) => r.indicateur === k).map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
+
+// OCDE, Panorama des pensions
+const NOMS_OCDE = { ...PAYS, UK: "Royaume-Uni", CH: "Suisse", US: "États-Unis", JP: "Japon", OCDE: "Moyenne OCDE" };
+const OCDE_RAPPORT = "https://www.oecd.org/en/publications/2025/11/pensions-at-a-glance-2025_76510fe4/full-report";
+export const URL_OCDE = `${OCDE_RAPPORT}/current-retirement-ages_0f63b747.html`;
+const ocde = (detail, section) => ({ name: `OCDE, Panorama des pensions 2025, ${detail}`, url: `${OCDE_RAPPORT}/${section}.html` });
+// Une ligne par pays pour la dernière année : { geo, nom, "<mesure>|<sexe>": valeur }
+export function ocdeParPays(rows) {
+  const derniere = Math.max(...rows.map((r) => r.year));
+  const m = new Map();
+  for (const r of rows.filter((q) => q.year === derniere)) {
+    if (!m.has(r.geo)) m.set(r.geo, { geo: r.geo, nom: NOMS_OCDE[r.geo] });
+    m.get(r.geo)[`${r.mesure}|${r.sexe}`] = r.value;
+  }
+  return [...m.values()];
+}
+
+// Deux points par pays, reliés ; la France et la moyenne de l'OCDE sont surlignées.
+// `series` : [{ nom, valeur: (d) => …, couleur, anneau }] ; un anneau reste visible quand les deux points se superposent.
+function pointsParPays(d, { etroit, series, domain, ticks, bulle }) {
+  const [a, b] = series.map((s) => s.valeur);
+  return {
+    marginLeft: 112,
+    marginRight: 28,
+    marginTop: 28,
+    marginBottom: 10,
+    height: 50 + d.length * 24,
+    x: { label: null, axis: "top", domain, ticks, tickFormat: (v) => `${v} ans`, grid: true },
+    y: { label: null, domain: d.map((r) => r.nom), padding: 0.1 },
+    color: { domain: series.map((s) => s.nom), range: series.map((s) => s.couleur), legend: true },
+    marks: [
+      Plot.barX(d.filter((r) => r.geo === "FR" || r.geo === "OCDE"), { y: "nom", x1: domain[0], x2: domain[1], fill: (r) => (r.geo === "FR" ? "var(--accent)" : "var(--muted-mark)"), fillOpacity: 0.16 }),
+      Plot.link(d, { y: "nom", x1: a, x2: b, stroke: MUTED, strokeWidth: 2.5 }),
+      ...series.map((s) => (s.anneau
+        ? Plot.dot(d, { y: "nom", x: s.valeur, stroke: () => s.nom, fill: "var(--bg)", strokeWidth: 2, r: etroit ? 6 : 7 })
+        : Plot.dot(d, { y: "nom", x: s.valeur, fill: () => s.nom, r: etroit ? 4 : 4.5 }))),
+    ],
+    bulle: { data: d.map((r) => ({ ...r, droite: Math.max(a(r), b(r)) })), x: "droite", y: "nom", pointeur: "y", contenu: bulle },
+  };
+}
+
+const VUES_OCDE = [{ key: "vue", options: [["annee", "Dernière année"], ["femmes", "Évolution, femmes"], ["hommes", "Évolution, hommes"]] }];
+// Femmes et hommes la dernière année, ou courbes de tous les pays pour l'un des deux
+function plotOcde(rows, { mesure, state, width, domain, domainEvolution, ticks }) {
+  const etroit = width < 600;
+  if (state.vue !== "annee") {
+    const pc = rows.filter((r) => r.mesure === mesure && r.sexe === state.vue).map((r) => ({ ...r, pays: NOMS_OCDE[r.geo] }));
+    return evolutionEurope(pc, {
+      width, domain: domainEvolution, format: etroit ? fmt.dec1 : ans, format1: ans, ticksEtroit: [1970, 1990, 2010], ticks: (v) => `${v} ans`, label: null, mesure: state.vue,
+      reference: { geo: "OCDE", nom: "Moyenne OCDE", court: "OCDE" },
+    });
+  }
+  const F = (r) => r[`${mesure}|femmes`], H = (r) => r[`${mesure}|hommes`];
+  const d = ocdeParPays(rows).sort((a, b) => F(b) + H(b) - F(a) - H(a));
+  return pointsParPays(d, {
+    etroit, domain, ticks,
+    series: [{ nom: "Femmes", valeur: F, couleur: FEMMES }, { nom: "Hommes", valeur: H, couleur: HOMMES }],
+    bulle: (r) => ({
+      titre: r.nom,
+      lignes: [
+        { nom: "Femmes", couleur: FEMMES, valeurs: [ans(F(r))] },
+        { nom: "Hommes", couleur: HOMMES, valeurs: [ans(H(r))] },
+      ],
+    }),
+  });
+}
 
 export const charts = [
   {
@@ -739,6 +806,51 @@ export const charts = [
         }) },
       };
     },
+  },
+  {
+    id: "retraites-ocde-age-normal",
+    title: "L'âge normal de la retraite dans 19 pays",
+    subtitle: "Âge auquel on peut partir sans décote après une carrière complète commencée à 22 ans, selon qu'on part à la retraite ou qu'on commence à travailler en 2024.",
+    data: OCDE,
+    source: ocde("tableaux 3.5 et 3.6", "future-retirement-ages_23752280"),
+    notes: "Quinze pays de l'Union européenne, Royaume-Uni, Suisse, États-Unis et Japon. L'âge futur suit les lois en vigueur, y compris les hausses automatiques liées à l'espérance de vie, comme au Danemark ou en Italie : dans ces pays, il s'agit d'une projection. Les études ne sont pas comptées comme des années cotisées.",
+    controls: [{ key: "sexe", options: [["femmes", "Femmes"], ["hommes", "Hommes"]] }],
+    plot: (rows, state, width = 800) => {
+      const A = (r) => r[`age-actuel|${state.sexe}`], B = (r) => r[`age-futur|${state.sexe}`];
+      const d = ocdeParPays(rows).sort((a, b) => B(b) - B(a) || A(b) - A(a));
+      return pointsParPays(d, {
+        etroit: width < 600, domain: [59, 75], ticks: [60, 65, 70, 75],
+        series: [{ nom: "Départ en 2024", valeur: A, couleur: "#c98a1e", anneau: true }, { nom: "Début de carrière en 2024", valeur: B, couleur: ACCENT }],
+        bulle: (r) => ({
+          titre: r.nom,
+          colonnes: ["Femmes", "Hommes"],
+          lignes: [
+            { nom: "Départ en 2024", couleur: "#c98a1e", valeurs: ["femmes", "hommes"].map((s) => ans(r[`age-actuel|${s}`])) },
+            { nom: "Début en 2024", couleur: ACCENT, valeurs: ["femmes", "hommes"].map((s) => ans(r[`age-futur|${s}`])) },
+          ],
+        }),
+      });
+    },
+  },
+  {
+    id: "retraites-ocde-age-effectif",
+    title: "L'âge auquel on cesse vraiment de travailler",
+    subtitle: "Âge moyen de sortie du marché du travail, par pays.",
+    data: OCDE,
+    source: ocde("figure 6.13", "effective-age-of-labour-market-exit_fd1212b7"),
+    notes: "Estimation de l'OCDE pour les personnes de 40 ans ou plus, à partir des enquêtes sur l'emploi. C'est l'âge où l'on quitte le marché du travail, pas celui où l'on touche sa pension : il diffère donc de l'âge de départ de la Drees. L'OCDE conseille de comparer les pays entre eux plutôt que d'interpréter le niveau exact.",
+    controls: VUES_OCDE,
+    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "age-effectif", state, width, domain: [60, 68], domainEvolution: [54, 74], ticks: [60, 62, 64, 66, 68] }),
+  },
+  {
+    id: "retraites-ocde-duree",
+    title: "Le temps passé à la retraite dans 19 pays",
+    subtitle: "Nombre d'années qu'il reste à vivre en moyenne à l'âge de sortie du marché du travail.",
+    data: OCDE,
+    source: ocde("figure 6.15, à partir des tables de mortalité de l'ONU", "expected-life-years-after-labour-market-exit_c35d2a11"),
+    notes: "Calculé avec la mortalité observée l'année indiquée, sans tenir compte des gains futurs d'espérance de vie. Les valeurs diffèrent donc de celles du graphique par génération.",
+    controls: VUES_OCDE,
+    plot: (rows, state, width = 800) => plotOcde(rows, { mesure: "duree", state, width, domain: [16, 27], domainEvolution: [8, 30], ticks: width < 600 ? [16, 20, 24] : [16, 18, 20, 22, 24, 26] }),
   },
   {
     id: "retraites-projection",

@@ -28,7 +28,7 @@ Les CSV sont versionnés : le site se construit sans accès réseau.
 npm run data:depenses-publiques   # Eurostat gov_10a_main, gov_10a_exp, nama_10_gdp → public/data/depenses-publiques/
 npm run data:impots               # Eurostat gov_10a_taxag, DGFiP (IR par dixième), Insee (tableau 3.217, comptes distribués) → public/data/impots/
 npm run data:dette-deficit        # Insee (tableaux 3.101 et 3.106, dette trimestrielle), Eurostat (déficit, dette, taux, détenteurs) → public/data/dette-deficit/
-npm run data:retraites            # COR (rapport annuel), Drees (panorama des retraites), Eurostat (dépenses de pensions, revenu des 65 ans ou plus) → public/data/retraites/
+npm run data:retraites            # COR (rapport annuel), Drees (panorama des retraites), Eurostat (dépenses de pensions, revenu des 65 ans ou plus), OCDE (âges de départ) → public/data/retraites/
 ```
 
 ## Organisation

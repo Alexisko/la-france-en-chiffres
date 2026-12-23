@@ -5,12 +5,13 @@
 //   COR, rapport annuel de juin 2026 (classeurs de données)  → comptes, ressources, projections, démographie, niveau de vie…
 //   Drees, « Les retraités et les retraites », édition 2026  → pensions, régimes, distribution, âge de départ, effectifs
 //   Eurostat spr_exp_pens et ilc_pnp2                         → europe.csv
+//   OCDE, Panorama des pensions (DF_PAG)                       → ocde.csv
 //
 // Les adresses du COR et de la Drees changent à chaque édition : à mettre à jour chaque année.
 
 import { writeFile, mkdir } from "node:fs/promises";
 import { readXlsx } from "./lib/xlsx.mjs";
-import { cor, drees, eurostat } from "./lib/retraites.mjs";
+import { cor, drees, eurostat, ocde, URL_OCDE } from "./lib/retraites.mjs";
 
 const DIR = "public/data/retraites";
 const COR = "https://www.cor-retraites.fr/sites/default/files";
@@ -41,6 +42,7 @@ const fichiers = {
   ...cor(await classeurs(URLS_COR)),
   ...drees(await classeurs(URLS_DREES)),
   ...(await eurostat(async (url) => (await get(url)).json())),
+  ...ocde(await (await get(URL_OCDE)).text()),
 };
 for (const [nom, contenu] of Object.entries(fichiers)) {
   await writeFile(`${DIR}/${nom}`, contenu);

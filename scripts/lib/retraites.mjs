@@ -258,3 +258,23 @@ export async function eurostat(json) {
     ]),
   };
 }
+
+// Codes de l'OCDE → codes des graphiques (ceux d'Eurostat pour l'Union européenne)
+const OCDE = {
+  FRA: "FR", DEU: "DE", ITA: "IT", ESP: "ES", NLD: "NL", BEL: "BE", AUT: "AT", FIN: "FI", DNK: "DK", SWE: "SE", POL: "PL", PRT: "PT",
+  IRL: "IE", GRC: "EL", CZE: "CZ", GBR: "UK", CHE: "CH", USA: "US", JPN: "JP", OECD_REP: "OCDE",
+};
+// Âge normal de départ aujourd'hui et pour qui commence à travailler, âge effectif de sortie, années de vie ensuite
+const MESURES_OCDE = { CRPLF22: "age-actuel", FRPLF22: "age-futur", ELMEA: "age-effectif", EYLME: "duree" };
+export const URL_OCDE = `https://sdmx.oecd.org/public/rest/data/OECD.ELS.SPD,DSD_PAG@DF_PAG,1.0/${Object.keys(OCDE).join("+")}..${Object.keys(MESURES_OCDE).join("+")}....?startPeriod=1970&dimensionAtObservation=AllDimensions&format=csvfile`;
+
+// `texte` : réponse CSV de l'API de l'OCDE, jeu de données « Panorama des pensions »
+export function ocde(texte) {
+  const [entete, ...lignes] = texte.trim().split(/\r?\n/).map((l) => l.split(","));
+  const col = Object.fromEntries(entete.map((k, i) => [k, i]));
+  const geos = Object.keys(OCDE), mesures = Object.keys(MESURES_OCDE);
+  const rows = lignes.map((c) => ({ geo: c[col.REF_AREA], m: c[col.MEASURE], sexe: c[col.SEX], year: +c[col.TIME_PERIOD], v: c[col.OBS_VALUE] }))
+    .filter((r) => r.geo in OCDE && r.m in MESURES_OCDE && (r.sexe === "F" || r.sexe === "M") && r.v !== "")
+    .sort((a, b) => mesures.indexOf(a.m) - mesures.indexOf(b.m) || geos.indexOf(a.geo) - geos.indexOf(b.geo) || a.sexe.localeCompare(b.sexe) || a.year - b.year);
+  return { "ocde.csv": csv("mesure,geo,sexe,year,value", rows.map((r) => [MESURES_OCDE[r.m], OCDE[r.geo], r.sexe === "F" ? "femmes" : "hommes", r.year, Number(r.v)])) };
+}

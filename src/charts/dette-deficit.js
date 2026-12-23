@@ -144,32 +144,32 @@ export function ecarter(fin, ecart) {
 export const VUE_EUROPE = [{ key: "vue", options: [["barres", "Dernière année"], ["evolution", "Évolution"]] }];
 
 // Courbes de tous les pays, France et UE mises en avant
-export function evolutionEurope(pc, { width, domain, format, seuil, ticks, format1 = domain[0] < 0 ? soldePct : pc1, label = "% du PIB", mesure = "en % du PIB" }) {
+export function evolutionEurope(pc, { width, domain, format, seuil, ticks, format1 = domain[0] < 0 ? soldePct : pc1, label = "% du PIB", mesure = "en % du PIB", ticksEtroit = 4, reference = { geo: "EU27_2020", nom: "Union européenne (27)", court: "UE" } }) {
   const etroit = width < 600;
-  const autres = pc.filter((r) => r.geo !== "FR" && r.geo !== "EU27_2020");
-  const fr = pc.filter((r) => r.geo === "FR"), ue = pc.filter((r) => r.geo === "EU27_2020");
+  const autres = pc.filter((r) => r.geo !== "FR" && r.geo !== reference.geo);
+  const fr = pc.filter((r) => r.geo === "FR"), ue = pc.filter((r) => r.geo === reference.geo);
   const visibles = pc.filter((r) => r.value >= domain[0] && r.value <= domain[1]);
   return {
     marginLeft: 54,
     marginRight: etroit ? 104 : 120,
     height: 440,
     y: { grid: true, label, tickFormat: ticks, domain },
-    x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
+    x: { label: null, tickFormat: fmt.year, ticks: etroit ? ticksEtroit : undefined },
     marks: [
       domain[0] < 0 ? Plot.ruleY([0], { stroke: "var(--ink)" }) : null,
       seuil == null ? null : Plot.ruleY([seuil], { stroke: ROUGE, strokeDasharray: "2 3" }),
       Plot.lineY(autres, { x: "year", y: "value", z: "geo", stroke: MUTED, strokeWidth: 1.2, clip: true }),
       Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
       Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
-      Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : "UE"} ${format(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
+      Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : reference.court} ${format(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
     ],
     bulle: { data: visibles, x: "year", y: "value", pointeur: "xy", contenu: (r) => {
       const valeur = (l) => l.find((q) => q.year === r.year);
-      const ref = [["France", valeur(fr), ACCENT], ["Union européenne (27)", valeur(ue), "var(--ink-2)"]];
+      const ref = [["France", valeur(fr), ACCENT], [reference.nom, valeur(ue), "var(--ink-2)"]];
       return {
         titre: `${r.year}, ${mesure}`,
         lignes: [
-          ...(r.geo === "FR" || r.geo === "EU27_2020" ? [] : [{ nom: r.pays, couleur: MUTED, valeurs: [format1(r.value)], fort: true }]),
+          ...(r.geo === "FR" || r.geo === reference.geo ? [] : [{ nom: r.pays, couleur: MUTED, valeurs: [format1(r.value)], fort: true }]),
           ...ref.filter(([, q]) => q).map(([nom, q, couleur]) => ({ nom, couleur, valeurs: [format1(q.value)], fort: q.geo === r.geo })),
         ],
       };

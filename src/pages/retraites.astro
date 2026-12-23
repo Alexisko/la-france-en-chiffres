@@ -6,7 +6,7 @@ import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
 import { signe } from "../charts/dette-deficit.js";
-import { ageTexte, comptesParAnnee, depensesMd, pensionsParRegime, ressourcesParGroupe, URL_COR, URL_DREES } from "../charts/retraites.js";
+import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, ressourcesParGroupe, URL_COR, URL_DREES, URL_OCDE } from "../charts/retraites.js";
 
 const D = "/data/retraites";
 const lire = (f) => readCsv(`${D}/${f}.csv`);
@@ -108,6 +108,18 @@ const dObs = Math.max(...dur.filter((r) => r.type === "obs").map((r) => r.genera
 const max = (s) => dur.filter((r) => r.sexe === s && r.type === "obs").reduce((a, b) => (b.duree > a.duree ? b : a));
 const creux = (s) => dur.filter((r) => r.sexe === s && r.generation >= 1955 && r.generation <= 1980).reduce((a, b) => (b.duree < a.duree ? b : a));
 
+// Comparaisons de l'OCDE
+const ocdeRows = lire("ocde");
+const yo = Math.max(...ocdeRows.map((r) => r.year)), yo0 = 2000;
+const oc = ocdeParPays(ocdeRows);
+const o = (geo, m, s) => oc.find((r) => r.geo === geo)[`${m}|${s}`];
+const serieOcde = (geo, m, s, a) => ocdeRows.find((r) => r.geo === geo && r.mesure === m && r.sexe === s && r.year === a).value;
+const paysOcde = oc.filter((r) => r.geo !== "OCDE");
+const rangOcde = (m, s, sens) => 1 + paysOcde.filter((r) => sens * (r[`${m}|${s}`] - o("FR", m, s)) < 0).length;
+const place = (n, adj) => (n === 1 ? `le plus ${adj}` : `le ${ordinal(n)} plus ${adj}`);
+const [dureeH, dureeF] = ["hommes", "femmes"].map((s) => rangOcde("duree", s, -1));
+const ecartsFuturs = paysOcde.filter((r) => r["age-futur|hommes"] !== r["age-futur|femmes"]).map((r) => r.nom);
+
 // 7. Projections
 const fin = comptes.at(-1);
 const sens = lire("sensibilite");
@@ -143,6 +155,9 @@ const toc = [
     { id: "age-depart", label: "6.1 L'âge de départ" },
     { id: "age-legal", label: "6.2 L'âge légal et la suspension de la réforme" },
     { id: "duree", label: "6.3 Le temps passé à la retraite" },
+    { id: "age-normal-ocde", label: "6.4 L'âge normal dans d'autres pays" },
+    { id: "age-effectif-ocde", label: "6.5 L'âge effectif dans d'autres pays" },
+    { id: "duree-ocde", label: "6.6 Le temps de retraite dans d'autres pays" },
   ] },
   { id: "avenir", label: `7. Et d'ici ${fin.year} ?`, children: [
     { id: "projection", label: "7.1 La projection de référence" },
@@ -339,6 +354,38 @@ const toc = [
   </p>
   <Chart id="retraites-duree" />
 
+  <h3 id="age-normal-ocde"><span class="num">6.4</span>L'âge normal dans d'autres pays</h3>
+  <p>
+    L'âge légal ne suffit pas pour comparer les pays, car la durée de cotisation compte aussi. L'OCDE calcule donc un <strong>âge normal</strong> : celui d'un départ sans décote pour une
+    personne qui a travaillé sans interruption depuis ses 22 ans. En France, il est de {ans(o("FR", "age-actuel", "femmes"))} pour les femmes comme pour les hommes qui partent en {yo}. La moyenne de l'OCDE est de
+    {ans(o("OCDE", "age-actuel", "femmes"))} pour les femmes et {ans(o("OCDE", "age-actuel", "hommes"))} pour les hommes.
+  </p>
+  <p>
+    Pour ceux qui commencent à travailler en {yo}, l'âge normal serait de {ans(o("FR", "age-futur", "femmes"))} en France, contre {ans(o("OCDE", "age-futur", "femmes"))} pour les femmes et {ans(o("OCDE", "age-futur", "hommes"))} pour les hommes
+    en moyenne dans l'OCDE. Il atteindrait {fmt.int(o("DK", "age-futur", "hommes"))} ans au Danemark et {fmt.int(o("IT", "age-futur", "hommes"))} ans en Italie, où il augmente automatiquement avec l'espérance de vie.
+    {ecartsFuturs.length === 1 && ecartsFuturs[0] === "Pologne" && <>Parmi ces pays, seule la Pologne garderait un âge différent pour les femmes ({fmt.int(o("PL", "age-futur", "femmes"))} ans) et les hommes ({fmt.int(o("PL", "age-futur", "hommes"))} ans).</>}
+  </p>
+  <Chart id="retraites-ocde-age-normal" />
+
+  <h3 id="age-effectif-ocde"><span class="num">6.5</span>L'âge effectif dans d'autres pays</h3>
+  <p>
+    En pratique, on cesse de travailler plus tôt ou plus tard que l'âge normal, à cause du chômage, de la santé, de départs anticipés ou d'un emploi conservé après la pension. En France, les hommes quittent le marché du travail à
+    {ans(o("FR", "age-effectif", "hommes"))} en moyenne et les femmes à {ans(o("FR", "age-effectif", "femmes"))} en {yo}, contre {ans(o("OCDE", "age-effectif", "hommes"))} et {ans(o("OCDE", "age-effectif", "femmes"))} dans l'OCDE.
+    C'est l'âge {place(rangOcde("age-effectif", "hommes", 1), "bas")} des 19 pays comparés pour les hommes, et {place(rangOcde("age-effectif", "femmes", 1), "bas")} pour les femmes.
+  </p>
+  <p>
+    Cet âge a nettement augmenté en France : il était de {ans(serieOcde("FR", "age-effectif", "hommes", yo0))} pour les hommes et {ans(serieOcde("FR", "age-effectif", "femmes", yo0))} pour les femmes en {yo0}.
+  </p>
+  <Chart id="retraites-ocde-age-effectif" />
+
+  <h3 id="duree-ocde"><span class="num">6.6</span>Le temps de retraite dans d'autres pays</h3>
+  <p>
+    À l'âge où ils cessent de travailler, les hommes ont encore {ans(o("FR", "duree", "hommes"))} à vivre en moyenne en France, contre {ans(o("OCDE", "duree", "hommes"))} dans l'OCDE. Pour les femmes, c'est {ans(o("FR", "duree", "femmes"))},
+    contre {ans(o("OCDE", "duree", "femmes"))}. C'est {dureeH === dureeF ? <>{place(dureeH, "long")} des 19 pays pour les hommes comme pour les femmes</> : <>{place(dureeH, "long")} des 19 pays pour les hommes et {place(dureeF, "long")} pour les femmes</>}.
+    Deux raisons s'additionnent : une sortie du travail plus précoce et une espérance de vie élevée après 60 ans.
+  </p>
+  <Chart id="retraites-ocde-duree" />
+
   <h2 id="avenir"><span class="num">7</span>Et d'ici {fin.year} ?</h2>
 
   <h3 id="projection"><span class="num">7.1</span>La projection de référence</h3>
@@ -399,6 +446,7 @@ const toc = [
     l'Insee, la Drees et les régimes. Le montant des pensions, l'âge de départ et le nombre de retraités viennent de la Drees
     (<a href={URL_DREES}>Les retraités et les retraites, édition 2026</a>). Les comparaisons européennes viennent d'Eurostat
     (<a href="https://ec.europa.eu/eurostat/databrowser/view/spr_exp_pens/default/table">spr_exp_pens</a> et
-    <a href="https://ec.europa.eu/eurostat/databrowser/view/ilc_pnp2/default/table">ilc_pnp2</a>). Les montants en milliards d'euros de la section 1.1 sont un calcul de notre part, à partir de la part du PIB donnée par le COR et du PIB publié par Eurostat d'après l'Insee.
+    <a href="https://ec.europa.eu/eurostat/databrowser/view/ilc_pnp2/default/table">ilc_pnp2</a>). Les comparaisons d'âge et de durée de retraite
+    viennent du <a href={URL_OCDE}>Panorama des pensions 2025</a> de l'OCDE. Les montants en milliards d'euros de la section 1.1 sont un calcul de notre part, à partir de la part du PIB donnée par le COR et du PIB publié par Eurostat d'après l'Insee.
   </p>
 </Base>
