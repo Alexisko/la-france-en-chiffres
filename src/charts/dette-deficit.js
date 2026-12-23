@@ -52,21 +52,17 @@ const COULEURS_DETENTEURS = ["#1f4e9c", "#2f8f80", "#7c6fd0", "#c98a1e", "#8a6a4
 
 // Nombre avec son signe (« +2,1 », « −3,4 »)
 export const signe = (x) => {
-  const v = Math.round(x * 10) / 10;
-  return `${v > 0 ? "+" : v < 0 ? "−" : ""}${fmt.dec1(Math.abs(v))}`;
+  const v = Math.round(Math.abs(x) * 10) / 10; // arrondi symétrique : −0,15 donne −0,2, comme les autres formats
+  return `${v === 0 ? "" : x > 0 ? "+" : "−"}${fmt.dec1(v)}`;
 };
 const soldePct = (v) => `${signe(v)} %`;
 
-// Bulle d'information. Sur petit écran, une bulle accrochée au point sortirait de la page :
-// elle est centrée en haut du graphique, et un trait vertical montre l'année lue.
-function bulle(data, { x, y, title, stroke }, etroit, pointeur = Plot.pointerX) {
-  if (!etroit) return Plot.tip(data, pointeur({ x, y, title, stroke }));
-  return [
-    Plot.ruleX(data, pointeur({ x, py: y, stroke: "var(--ink)", strokeOpacity: 0.5 })),
-    Plot.dot(data, pointeur({ x, y, r: 4, fill: "var(--ink)" })),
-    Plot.tip(data, pointeur({ px: x, py: y, title, stroke, frameAnchor: "top", anchor: "top", pointerSize: 0 })),
-  ];
-}
+// Mises en forme des bulles : une décimale partout, pour que les colonnes s'alignent
+const pc1 = (v) => `${fmt.dec1(v)} %`;
+const md1 = (v) => `${fmt.dec1(v)} Md€`;
+const mdSigne = (v) => `${signe(v)} Md€`;
+const taux1 = (v) => `${signe(v).replace("+", "")} %`;
+const PART_MONTANT = ["Part du PIB", "Montant"];
 
 // Solde de la France en % du PIB (Insee, tableau 3.106)
 export const soldePib = (rows) => rows.map((r) => ({ ...r, pct: (100 * r.milliards_eur) / r.pib_milliards_eur }));
@@ -149,6 +145,7 @@ const VUE_EUROPE = [{ key: "vue", options: [["barres", "Dernière année"], ["ev
 
 // Courbes de tous les pays, France et UE mises en avant
 function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
+  const format1 = domain[0] < 0 ? soldePct : pc1;
   const etroit = width < 600;
   const autres = pc.filter((r) => r.geo !== "FR" && r.geo !== "EU27_2020");
   const fr = pc.filter((r) => r.geo === "FR"), ue = pc.filter((r) => r.geo === "EU27_2020");
@@ -166,8 +163,18 @@ function evolutionEurope(pc, { width, domain, format, seuil, ticks }) {
       Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
       Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
       Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : "UE"} ${format(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
-      bulle(visibles, { x: "year", y: "value", title: (r) => `${r.pays}\n${r.year} : ${format(r.value)} du PIB` }, width < 600, Plot.pointer),
     ],
+    bulle: { data: visibles, x: "year", y: "value", pointeur: "xy", contenu: (r) => {
+      const valeur = (l) => l.find((q) => q.year === r.year);
+      const ref = [["France", valeur(fr), ACCENT], ["Union européenne (27)", valeur(ue), "var(--ink-2)"]];
+      return {
+        titre: `${r.year}, en % du PIB`,
+        lignes: [
+          ...(r.geo === "FR" || r.geo === "EU27_2020" ? [] : [{ nom: r.pays, couleur: MUTED, valeurs: [format1(r.value)], fort: true }]),
+          ...ref.filter(([, q]) => q).map(([nom, q, couleur]) => ({ nom, couleur, valeurs: [format1(q.value)], fort: q.geo === r.geo })),
+        ],
+      };
+    } },
   };
 }
 const europe = (rows, item) => rows.filter((r) => r.na_item === item).map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
@@ -203,8 +210,16 @@ export const charts = [
           Plot.lineY(d, { x: "year", y: "prec", stroke: ACCENT, strokeWidth: 2.5 }),
           Plot.text([f], { x: "year", y: "pdep", text: () => `Dépenses\n${fmt.pct(f.pdep)}`, textAnchor: "start", dx: 8, fill: ROUGE, fontWeight: 600 }),
           Plot.text([f], { x: "year", y: "prec", text: () => `Recettes\n${fmt.pct(f.prec)}`, textAnchor: "start", dx: 8, fill: ACCENT, fontWeight: 600 }),
-          bulle(d, { x: "year", y: "pdep", title: (r) => `${r.year}\nDépenses : ${fmt.pct(r.pdep)} du PIB (${fmt.md(r.dep)})\nRecettes : ${fmt.pct(r.prec)} du PIB (${fmt.md(r.rec)})\nDéficit : ${fmt.pct(r.pdep - r.prec)} du PIB (${fmt.md(r.dep - r.rec)})` }, width < 600),
         ],
+        bulle: { data: d, x: "year", y: "pdep", contenu: (r) => ({
+          titre: r.year,
+          colonnes: PART_MONTANT,
+          lignes: [
+            { nom: "Dépenses", couleur: ROUGE, valeurs: [pc1(r.pdep), fmt.md(r.dep)] },
+            { nom: "Recettes", couleur: ACCENT, valeurs: [pc1(r.prec), fmt.md(r.rec)] },
+          ],
+          total: { nom: "Déficit", valeurs: [pc1(r.pdep - r.prec), fmt.md(r.dep - r.rec)] },
+        }) },
       };
     },
   },
@@ -228,8 +243,14 @@ export const charts = [
           Plot.ruleY([-3], { stroke: ROUGE, strokeDasharray: "3 3" }),
           Plot.text([[1950, -3]], { text: () => "3 % du PIB", dy: 11, textAnchor: "start", fill: ROUGE }),
           Plot.text([min], { x: "year", y: "pct", text: (r) => `${r.year} : ${soldePct(r.pct)}`, dy: 12 , textAnchor: "end", dx: 14 }),
-          bulle(d, { x: "year", y: "pct", title: (r) => `${r.year}\n${r.pct >= 0 ? "Excédent" : "Déficit"} : ${fmt.pct(Math.abs(r.pct))} du PIB\n${fmt.dec1(Math.abs(r.milliards_eur))} Md€ courants` }, width < 600),
         ],
+        bulle: { data: d, x: "year", y: "pct", contenu: (r) => ({
+          titre: `${r.year} : ${r.pct >= 0 ? "excédent" : "déficit"}`,
+          lignes: [
+            { nom: "Part du PIB", valeurs: [pc1(Math.abs(r.pct))] },
+            { nom: "Montant, en euros courants", valeurs: [md1(Math.abs(r.milliards_eur))] },
+          ],
+        }) },
       };
     },
   },
@@ -286,12 +307,17 @@ export const charts = [
             Plot.dot([d[0], d.at(-1)], { x: "year", y: "constant", fill: ACCENT, r: 4 }),
             Plot.text(d.slice(-1), { x: "year", y: "constant", text: (r) => fmt.md(r.constant), dy: -14, textAnchor: "end", fontWeight: 600 }),
             Plot.text(d.slice(0, 1), { x: "year", y: "constant", text: (r) => `${r.year} : ${fmt.md(r.constant)}`, dy: 18, textAnchor: "start" }),
-            bulle(d, { x: "year", y: "constant", title: (r) => `Fin ${r.year}\n${fmt.md(r.constant)} en euros de ${base}\n${fmt.md(r.courant)} en euros courants` }, width < 600),
           ],
+          bulle: { data: d, x: "year", y: "constant", contenu: (r) => ({
+            titre: `Fin ${r.year}`,
+            lignes: [
+              { nom: `En euros de ${base}`, valeurs: [fmt.md(r.constant)], fort: true },
+              { nom: "En euros courants", valeurs: [fmt.md(r.courant)] },
+            ],
+          }) },
         };
       }
       const s = (k) => dette.filter((r) => r.secteur === k);
-      const parAnnee = (k, y) => s(k).find((r) => r.year === y).pct_pib;
       const d = s("S13").map((r) => ({ x: r.year, v: r.pct_pib, year: r.year, md: r.milliards_eur }));
       const t = trim.at(-1);
       const der = { x: t.year + t.trimestre / 4 - 1, v: t.pct_pib };
@@ -314,8 +340,16 @@ export const charts = [
           recent
             ? Plot.text([der], { x: "x", y: "v", text: () => `Fin ${MOIS[t.trimestre * 3 - 1]} ${t.year} : ${fmt.pct(t.pct_pib)}`, dy: -14, dx: 12, textAnchor: "end", fontWeight: 600 })
             : Plot.text([f], { x: "x", y: "v", text: (r) => `${r.year} : ${fmt.pct(r.v)}`, dy: -14, textAnchor: "end", fontWeight: 600 }),
-          bulle(d, { x: "x", y: "v", title: (r) => [`Fin ${r.year}`, `${fmt.pct(r.v)} du PIB`, `${fmt.md(r.md)} courants`, "", "dont :", ...Object.entries(SECTEURS).map(([k, nom]) => `· ${nom} : ${fmt.pct(parAnnee(k, r.year))}`)].join("\n") }, width < 600),
         ],
+        bulle: { data: d, x: "x", y: "v", contenu: (r) => ({
+          titre: `Fin ${r.year}`,
+          colonnes: PART_MONTANT,
+          lignes: Object.entries(SECTEURS).map(([k, nom]) => {
+            const q = s(k).find((p) => p.year === r.year);
+            return { nom, valeurs: [pc1(q.pct_pib), fmt.md(q.milliards_eur)] };
+          }),
+          total: { nom: "Dette publique", valeurs: [pc1(r.v), fmt.md(r.md)] },
+        }) },
       };
     },
   },
@@ -360,8 +394,7 @@ export const charts = [
       const d = (estDette ? dette.map((r) => ({ ...r, pct: r.pct_pib })) : soldePib(solde)).filter((r) => r.year >= depuis);
       const parts = d.filter((r) => r.secteur in SECTEURS).map((r) => ({ ...r, nom: SECTEURS[r.secteur] }));
       const total = d.filter((r) => r.secteur === "S13");
-      const val = (k, y) => parts.find((r) => r.secteur === k && r.year === y).pct;
-      const f = estDette ? fmt.pct : soldePct;
+      const cellules = (r) => (estDette ? [pc1(r.pct), fmt.md(r.milliards_eur)] : [soldePct(r.pct), mdSigne(r.milliards_eur)]);
       return {
         marginLeft: 54,
         height: 420,
@@ -372,8 +405,16 @@ export const charts = [
           Plot.rectY(parts, Plot.stackY({ x1: (r) => r.year - 0.4, x2: (r) => r.year + 0.4, y: "pct", fill: "nom", order: Object.values(SECTEURS) })),
           Plot.ruleY([0], { stroke: "var(--ink)" }),
           estDette ? null : Plot.dot(total, { x: "year", y: "pct", r: width < 600 ? 2 : 3, fill: "var(--bg)", stroke: "var(--ink)", strokeWidth: 1.5 }),
-          bulle(total, { x: "year", y: "pct", title: (r) => [`${r.year}`, `Ensemble : ${f(r.pct)} du PIB`, "", ...Object.entries(SECTEURS).map(([k, nom]) => `· ${nom} : ${f(val(k, r.year))}`)].join("\n") }, width < 600),
         ],
+        bulle: { data: total, x: "year", y: "pct", contenu: (r) => ({
+          titre: estDette ? `Dette fin ${r.year}` : `Solde ${r.year}`,
+          colonnes: PART_MONTANT,
+          lignes: Object.entries(SECTEURS).map(([k, nom], i) => {
+            const q = parts.find((p) => p.secteur === k && p.year === r.year);
+            return { nom, couleur: COULEURS_SECTEURS[i], valeurs: cellules(q) };
+          }),
+          total: { nom: "Ensemble", valeurs: cellules(r) },
+        }) },
       };
     },
   },
@@ -405,8 +446,12 @@ export const charts = [
           Plot.ruleY([0], { stroke: "var(--ink)" }),
           Plot.dot(lignes, { x: "label", y: "variation", r: parPer ? 5 : etroit ? 2 : 3, fill: "var(--bg)", stroke: "var(--ink)", strokeWidth: 2 }),
           parPer ? Plot.text(lignes, { x: "label", y: "variation", text: (r) => signe(r.variation), dx: 9, textAnchor: "start", fontWeight: 700, fill: "var(--ink)", stroke: "var(--bg)", strokeWidth: 4 }) : null,
-          bulle(lignes, { x: "label", y: "variation", title: (r) => [r.label, `Variation de la dette : ${signe(r.variation)} points de PIB`, "", ...Object.entries(FACTEURS).map(([k, nom]) => `· ${nom} : ${signe(r[k])}`)].join("\n") }, width < 600),
         ],
+        bulle: { data: lignes, x: "label", y: "variation", contenu: (r) => ({
+          titre: `${r.label}, en points de PIB`,
+          lignes: Object.entries(FACTEURS).map(([k, nom], i) => ({ nom, couleur: COULEURS_FACTEURS[i], valeurs: [signe(r[k])] })),
+          total: { nom: "Variation de la dette", valeurs: [signe(r.variation)] },
+        }) },
       };
     },
   },
@@ -439,8 +484,14 @@ export const charts = [
           Plot.text([d[0]], { x: "year", y: k, text: (r) => `${r.year} : ${f(r[k])}`, dy: enMd ? 20 : -20, textAnchor: "start" }),
           Plot.text([min], { x: "year", y: k, text: (r) => `${r.year} : ${f(r[k])}`, dy: 18 }),
           Plot.text(d.slice(-1), { x: "year", y: k, text: (r) => `${r.year} : ${f(r[k])}`, dy: -14, dx: 12, textAnchor: "end", fontWeight: 600 }),
-          bulle(d, { x: "year", y: k, title: (r) => `${r.year}\n${fmt.dec1(r.md)} Md€\n${fmt.pct(r.pct)} du PIB` }, width < 600),
         ],
+        bulle: { data: d, x: "year", y: k, contenu: (r) => ({
+          titre: r.year,
+          lignes: [
+            { nom: "Part du PIB", valeurs: [pc1(r.pct)], fort: !enMd },
+            { nom: "Montant", valeurs: [md1(r.md)], fort: enMd },
+          ],
+        }) },
       };
     },
   },
@@ -458,19 +509,26 @@ export const charts = [
       const y = (domain) => ({ grid: true, label: null, ticks: 7, tickFormat: (v) => `${String(v).replace("-", "−")} %`, domain });
       if (state.vue === "pays") {
         const G = ["France", "Italie", "Espagne", "Allemagne"];
+        const COULEURS_TAUX = [ACCENT, "#2f8f80", "#c98a1e", "#6b6f78"];
         const d = taux.filter((r) => r.month).map((r) => ({ ...r, pays: PAYS[r.geo], date: r.year + (r.month - 0.5) / 12 }));
         const fin = ecarter(G.map((p) => ({ ...d.filter((r) => r.pays === p).at(-1) })), 0.32);
         return {
           ...commun,
           y: y([-1, 5]),
           x: { label: null, tickFormat: fmt.year, ticks: [...new Set(d.map((r) => r.year))].filter((a) => !etroit || a % 2 === 0) },
-          color: { domain: G, range: [ACCENT, "#2f8f80", "#c98a1e", "#6b6f78"] },
+          color: { domain: G, range: COULEURS_TAUX },
           marks: [
             Plot.ruleY([0], { stroke: "var(--ink)" }),
             Plot.lineY(d, { x: "date", y: "value", stroke: "pays", strokeWidth: (r) => (r.geo === "FR" ? 3 : 1.75), z: "pays" }),
             Plot.text(fin, { x: "date", y: "ly", text: (r) => `${r.pays} ${fmt.pct(r.value)}`, fill: "pays", textAnchor: "start", dx: 8, fontWeight: 600 }),
-            bulle(d, { x: "date", y: "value", stroke: "pays", title: (r) => `${r.pays}, ${moisAnnee(r)}\n${fmt.pct(r.value)}` }, width < 600, Plot.pointer),
           ],
+          bulle: { data: d.filter((r) => r.geo === "FR"), x: "date", y: "value", contenu: (r) => ({
+            titre: moisAnnee(r),
+            lignes: G.map((p, i) => ({ nom: p, couleur: COULEURS_TAUX[i], q: d.find((q) => q.pays === p && q.date === r.date) }))
+              .filter(({ q }) => q)
+              .sort((a, b) => b.q.value - a.q.value)
+              .map(({ q, ...l }) => ({ ...l, valeurs: [taux1(q.value)], fort: q.geo === "FR" })),
+          }) },
         };
       }
       const moyen = tauxApparent(compte, dette);
@@ -491,8 +549,14 @@ export const charts = [
           Plot.dot([der], { x: "x", y: "value", stroke: ROUGE, fill: "var(--bg)", strokeWidth: 2, r: 4 }),
           Plot.text([der], { x: "x", y: "value", text: () => `Taux à 10 ans\n${fmt.pct(m.value)}\n(${etroit ? `${String(m.month).padStart(2, "0")}/${m.year}` : moisAnnee(m)})`, textAnchor: "start", dx: 9, fill: ROUGE, fontWeight: 600 }),
           Plot.text([fm], { x: "year", y: "value", text: () => `Taux moyen\nde la dette\n${fmt.pct(fm.value)} (${fm.year})`, textAnchor: "start", dx: 9, fill: ACCENT, fontWeight: 600 }),
-          bulle(dix, { x: "year", y: "value", title: (r) => `${r.year}\nTaux à 10 ans : ${fmt.pct(r.value)}\nTaux moyen de la dette : ${fmt.pct(mo.get(r.year))}` }, width < 600),
         ],
+        bulle: { data: dix, x: "year", y: "value", contenu: (r) => ({
+          titre: r.year,
+          lignes: [
+            { nom: "Taux à 10 ans", couleur: ROUGE, valeurs: [taux1(r.value)] },
+            { nom: "Taux moyen de la dette", couleur: ACCENT, valeurs: [taux1(mo.get(r.year))] },
+          ],
+        }) },
       };
     },
   },
@@ -524,8 +588,14 @@ export const charts = [
             Plot.lineY(d, { x: "year", y: "part", stroke: "court", strokeWidth: 2.5 }),
             Plot.dot(d, { x: "year", y: "part", fill: "court", r: 3 }),
             etroit ? null : Plot.text(fin, { x: "year", y: "ly", text: (r) => `${r.court} ${fmt.pct(r.part)}`, fill: "court", textAnchor: "start", dx: 9 }),
-            bulle(d, { x: "year", y: "part", stroke: "court", title: (r) => `${r.nom}\n${r.year} : ${fmt.pct(r.part)} de la dette\n${fmt.md(r.value / 1000)}` }, width < 600, Plot.pointer),
           ],
+          bulle: { data: d.filter((r) => r.court === ordre[0]), x: "year", y: "part", contenu: (r) => ({
+            titre: `Fin ${r.year}`,
+            colonnes: ["Part", "Montant"],
+            lignes: ordre.map((c, i) => ({ q: d.find((p) => p.court === c && p.year === r.year), couleur: COULEURS_DETENTEURS[i] }))
+              .sort((a, b) => b.q.part - a.q.part)
+              .map(({ q, couleur }) => ({ nom: q.court, couleur, valeurs: [pc1(q.part), fmt.md(q.value / 1000)] })),
+          }) },
         };
       }
       const b = d.filter((r) => r.year === y).sort((p, q) => q.part - p.part);
@@ -539,8 +609,14 @@ export const charts = [
         marks: [
           Plot.barX(b, { y: "court", x: "part", fill: "court" }),
           Plot.text(b, { y: "court", x: "part", text: (r) => `${fmt.pct(r.part)}${etroit ? "" : ` · ${fmt.md(r.value / 1000)}`}`, dx: 4, textAnchor: "start" }),
-          Plot.tip(b, Plot.pointerY({ y: "court", x: () => Math.max(...b.map((r) => r.part)) / 2, anchor: "bottom", title: (r) => `${r.nom}\n${fmt.md(r.value / 1000)}, ${fmt.pct(r.part)} de la dette (${r.year})` })),
         ],
+        bulle: { data: b, x: "part", y: "court", pointeur: "y", contenu: (r) => ({
+          titre: r.nom,
+          lignes: [
+            { nom: `Part de la dette fin ${r.year}`, valeurs: [pc1(r.part)] },
+            { nom: "Montant", valeurs: [fmt.md(r.value / 1000)] },
+          ],
+        }) },
       };
     },
   },

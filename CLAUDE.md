@@ -9,6 +9,7 @@ Site statique Astro + Observable Plot. Contenu en français.
 - Graphiques : un objet par graphique dans `src/charts/<page>.js` (id, title, subtitle, data, source,
   notes, plot). Formats français via `src/charts/format.js` (espace des milliers, virgule, « % » précédé d'une espace).
 - Axes sans petits traits de graduation (`tickSize: 0`, appliqué par défaut dans `render.js`).
+- Bulles au survol : option `bulle: { data, x, y, contenu }` renvoyée par `plot()` (titre, lignes, total ; voir `src/charts/bulle.js`), plutôt que `Plot.tip`.
 - Vues alternatives : `controls` (boutons) dans la définition du graphique ; `render()` pour un graphique hors Plot (ex. treemap) ; `wide: true` pour un graphique plus large que le texte.
 - Sources : croiser plusieurs producteurs ; l'Insee doit toujours figurer quand il produit la donnée (population, prix, comptes).
 - Couleurs : `--accent` pour la France / la série principale, `--muted-mark` pour les autres.

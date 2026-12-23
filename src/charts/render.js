@@ -10,6 +10,7 @@
 import * as Plot from "@observablehq/plot";
 import { csvParse, autoType } from "d3-dsv";
 import { chartById } from "./registry.js";
+import { reperes, brancherBulle } from "./bulle.js";
 
 // Les URL de données commencent par « /data/… » ; on y ajoute le préfixe du site (GitHub Pages).
 const withBase = (url) => (url.startsWith("/") ? import.meta.env.BASE_URL.replace(/\/$/, "") + url : url);
@@ -28,7 +29,8 @@ function withDefaults(opts) {
 function plotNode(chart, spec, width) {
   const specs = Array.isArray(spec) ? spec : [spec];
   const cellWidth = Array.isArray(spec) ? (width >= 560 ? (width - 24) / 2 : width) : width;
-  return specs.map(({ caption, ...opts }) => {
+  return specs.map(({ caption, bulle, ...opts }) => {
+    if (bulle) opts.marks = [...opts.marks, ...reperes(bulle)];
     const svg = Plot.plot({
       width: cellWidth,
       height: chart.height ?? Math.min(420, Math.max(300, width * 0.55)),
@@ -56,7 +58,9 @@ function draw(el, chart, rows, state) {
   }
   const spec = chart.plot(rows, state, width);
   target.classList.toggle("chart-grid", Array.isArray(spec));
-  target.replaceChildren(...plotNode(chart, spec, width));
+  const nodes = plotNode(chart, spec, width);
+  target.replaceChildren(...nodes);
+  [].concat(spec).forEach((s, i) => { if (s.bulle) brancherBulle(target, nodes[i], s.bulle); });
 }
 
 const firstValue = (options) => (Array.isArray(options[0]) ? options[0][0] : firstValue(options[0].options));
