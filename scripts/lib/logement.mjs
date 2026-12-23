@@ -121,7 +121,7 @@ export function seriesLongues(classeur) {
   const S = { ipc: /^Indice des prix à la consommation \(€/, revenu_menages_md: /^Revenu disponible des ménages/, menages_milliers: /^Nombre de ménages/, prix: /^Indice du prix des logements, France/, loyers: /^Indice des loyers/, ventes_ancien: /^Nombre de transactions de logements anciens/, commences: /^Nombre de logements commencés/, duree_prets: /^Durée des prêts/ };
   const lignes = Object.values(S).map((re) => ligne(rows, re));
   return { "series-longues.csv": csv(`year,${Object.keys(S).join(",")}`, annees.flatMap((y, i) => (
-    Number(y) >= 1965 && estNombre(lignes[3][i]) && estNombre(lignes[1][i]) ? [[Number(y), ...lignes.map((l) => signif(l[i], 6))]] : []))) };
+    Number(y) >= 1965 && estNombre(lignes[3][i]) && estNombre(lignes[1][i]) ? [[Number(y), ...lignes.map((l, k) => (k === lignes.length - 1 ? un(l[i]) : signif(l[i], 6)))]] : []))) };
 }
 
 // SDES, rapport du compte du logement : aides par type, taux et durée des crédits

@@ -1,0 +1,391 @@
+---
+import Base from "../layouts/Base.astro";
+import Chart from "../components/Chart.astro";
+import Toc from "../components/Toc.astro";
+import { readCsv } from "../lib/data.js";
+import { fmt } from "../charts/format.js";
+import { PAYS } from "../charts/depenses-publiques.js";
+import { creditParAnnee, departements, prixRevenu, villes, urlEurostat, URL_COMPTE, URL_CONDITIONS, URL_DVF, URL_EFFORT, URL_IGEDD, URL_MULTI, URL_PARC, URL_PRIX, URL_SANS_DOMICILE, URL_TRESOR, URL_USH } from "../charts/logement.js";
+
+const lire = (f) => readCsv(`/data/logement/${f}.csv`);
+const siteBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+// Mise en forme
+const pct = fmt.pct;
+const pctInt = (x) => `${fmt.int(x)} %`;
+const euros = (x) => `${fmt.int(x)} €`;
+const millions = (x) => `${fmt.dec1(x)} millions`;
+const enMilliers = (x) => fmt.int(1000 * Math.round(x / 1000));
+const ordinal = (n) => (n === 1 ? "1er" : `${n}e`);
+const evolution = (a, b) => 100 * (b / a - 1);
+const ARTICLE = { FR: "la", DE: "l'", IT: "l'", ES: "l'", NL: "les", BE: "la", AT: "l'", FI: "la", DK: "le", SE: "la", PL: "la", PT: "le", IE: "l'", EL: "la", CZ: "la" };
+const avecArticle = (g) => { const a = ARTICLE[g]; return a.endsWith("'") ? `${a}${PAYS[g]}` : `${a} ${PAYS[g]}`; };
+
+// Chiffres publiés seulement dans le texte des études, chacun avec sa source
+const reperes = new Map(lire("reperes").map((r) => [r.cle, r]));
+const rp = (cle) => reperes.get(cle).valeur;
+const src = (cle) => reperes.get(cle).source;
+
+// 1. Parc et statut d'occupation
+const parc = lire("parc");
+const p0 = parc[0], p1 = parc.at(-1);
+const an = (l, y) => l.find((r) => r.year === y);
+const vacMax = parc.filter((r) => r.year > 1990).reduce((a, b) => (b.part_vacants > a.part_vacants ? b : a));
+const vacMin = parc.reduce((a, b) => (b.part_vacants < a.part_vacants ? b : a));
+const occupants = evolution(p0.indice_population / p0.indice_principales, p1.indice_population / p1.indice_principales);
+const rythme = (a, b) => 100 * ((an(parc, b).indice_ensemble / an(parc, a).indice_ensemble) ** (1 / (b - a)) - 1);
+const terr = Object.fromEntries(lire("parc-territoires").map((r) => [r.territoire, r]));
+const statut = lire("statut-occupation");
+const s0 = statut[0], s1 = statut.at(-1);
+const accMax = statut.reduce((a, b) => (b.accedants > a.accedants ? b : a));
+const age = Object.fromEntries(lire("statut-age").map((r) => [r.age, r]));
+const prop = (r) => r.non_accedant + r.accedant;
+
+const eu = lire("europe");
+const val = (k, g, y) => eu.find((r) => r.indicateur === k && r.geo === g && r.year === y)?.value;
+const ye = Math.max(...eu.filter((r) => r.geo === "FR").map((r) => r.year));
+const rang = (k, y = ye) => eu.filter((r) => r.indicateur === k && r.year === y && r.geo !== "EU27_2020").sort((a, b) => b.value - a.value);
+const place = (k) => 1 + rang(k).findIndex((r) => r.geo === "FR");
+const nPays = rang("proprietaires").length;
+const premier = (k) => rang(k)[0];
+
+// 2. Taux d'effort
+const effort = lire("taux-effort");
+const ef = (dimension, groupe, year) => effort.find((r) => r.dimension === dimension && r.groupe === groupe && r.year === year);
+const [ye0, ye1] = [Math.min(...effort.map((r) => r.year)), Math.max(...effort.map((r) => r.year))];
+const q1a = ef("revenu", "q1", ye0), q1b = ef("revenu", "q1", ye1), q4b = ef("revenu", "q4", ye1), q4a = ef("revenu", "q4", ye0);
+const ea = ef("revenu", "ensemble", ye0), eb = ef("revenu", "ensemble", ye1);
+const st = (g, y) => ef("statut", g, y).net;
+const sm = (g, y) => ef("statut-modestes", g, y).net;
+
+// 3. Prix
+const series = lire("series-longues");
+const pr = prixRevenu(series);
+const px = (y) => an(pr, y);
+const f = pr.at(-1), y = f.year;
+const pic = pr.reduce((a, b) => (b.prixRevenu > a.prixRevenu ? b : a));
+const avant2000 = pr.filter((r) => r.year < 2000).map((r) => r.prixRevenu);
+const revenu = (r) => r.revenu_menages_md / r.menages_milliers;
+const credit = creditParAnnee(lire("credit"), series);
+const cr = (a) => an(credit, a);
+const c0 = credit[0], c1 = credit.at(-1);
+const tauxBas = credit.reduce((a, b) => (b.taux < a.taux ? b : a));
+const tauxHaut = credit.filter((r) => r.year > tauxBas.year).reduce((a, b) => (b.taux > a.taux ? b : a));
+const trim = lire("prix-trimestriels");
+const t1 = trim.at(-1), tMax = trim.reduce((a, b) => (b.indice > a.indice ? b : a)), tAn = trim.at(-5);
+const nomTrim = (r) => `${ordinal(r.quarter)} trimestre ${r.year}`;
+const m2 = lire("prix-m2");
+const dep = departements(m2), vil = villes(m2);
+const chere = vil[0], abordable = vil.at(-1);
+const france = m2.find((r) => r.echelle === "nation");
+
+// 4. Construction
+const moyenne = (a, b, k = "commences") => { const l = series.filter((r) => r.year >= a && r.year <= b); return l.reduce((s, r) => s + r[k], 0) / l.length; };
+const chMax = series.reduce((a, b) => (b.commences > a.commences ? b : a)), chMin = series.reduce((a, b) => (b.commences < a.commences ? b : a));
+const parMenage = (r) => r.commences / r.menages_milliers;
+const vMax = series.reduce((a, b) => ((b.ventes_ancien ?? 0) > (a.ventes_ancien ?? 0) ? b : a));
+const vMin = series.filter((r) => r.year > vMax.year).reduce((a, b) => (b.ventes_ancien < a.ventes_ancien ? b : a));
+
+// 5. Logement social et aides
+const social = lire("logement-social");
+const so0 = social[0], so1 = social.at(-1);
+const aides = lire("aides");
+const a1 = aides.at(-1), aMax = aides.reduce((a, b) => (b.pct_pib > a.pct_pib ? b : a));
+const pibAide = (r, k) => (r[k] / r.total) * r.pct_pib;
+
+// 6. Inégalités
+const cond = Object.fromEntries(lire("conditions").map((r) => [r.groupe, r]));
+const multi = lire("multiproprietaires");
+const mu = (k) => multi.find((r) => String(r.logements) === k);
+const deuxOuPlus = multi.filter((r) => !["0", "1"].includes(String(r.logements))).reduce((s, r) => s + r.part_personnes, 0);
+const sd = Object.fromEntries(lire("sans-domicile").map((r) => [r.situation, r.personnes]));
+
+const toc = [
+  { id: "parc", label: "1. Comment la France est logée", children: [
+    { id: "nombre", label: "1.1 Le nombre de logements" },
+    { id: "vacants", label: "1.2 Logements vides et résidences secondaires" },
+    { id: "statut", label: "1.3 Propriétaires et locataires" },
+    { id: "statut-europe", label: "1.4 Comparaison européenne" },
+  ] },
+  { id: "budget", label: "2. Ce que le logement pèse dans le budget", children: [
+    { id: "effort", label: "2.1 Selon le revenu et le statut" },
+    { id: "budget-europe", label: "2.2 Comparaison européenne" },
+  ] },
+  { id: "prix", label: "3. Les prix", children: [
+    { id: "prix-revenu", label: "3.1 Prix, loyers et revenus" },
+    { id: "credit", label: "3.2 Pourquoi les prix ont monté, puis reculé" },
+    { id: "prix-europe", label: "3.3 Comparaison européenne" },
+    { id: "prix-lieu", label: "3.4 Selon le lieu" },
+  ] },
+  { id: "construire", label: "4. Construire et vendre" },
+  { id: "public", label: "5. Logement social et aides publiques", children: [
+    { id: "social", label: "5.1 Le logement social" },
+    { id: "aides", label: "5.2 Les aides au logement" },
+  ] },
+  { id: "inegalites", label: "6. Les inégalités de logement", children: [
+    { id: "conditions", label: "6.1 La qualité du logement" },
+    { id: "patrimoine", label: "6.2 Qui possède les logements" },
+    { id: "sans-domicile", label: "6.3 Les personnes sans domicile" },
+  ] },
+  { id: "donnees", label: "7. À propos des données" },
+];
+---
+<Base title="Logement" description={`Le logement absorbe ${pct(eb.net)} du revenu des ménages en moyenne, et ${pct(q1b.net)} pour les plus modestes. Propriétaires et locataires, prix, construction, logement social et aides.`}>
+  <h1>Logement</h1>
+  <p class="lede">
+    La France compte <strong>{millions(p1.milliers / 1000)}</strong> de logements en {p1.year}, et {pctInt(s1.proprietaires)} des ménages possèdent le leur. Rapportés au revenu, les prix sont
+    <strong>{pctInt(f.prixRevenu - 100)} plus élevés qu'en 2000</strong>. Le logement absorbe en moyenne {pct(eb.net)} du revenu des ménages, mais <strong>{pct(q1b.net)}</strong> pour le quart le plus modeste.
+  </p>
+  <p class="meta">Dernière mise à jour : décembre 2026 · Données {series[0].year}–{p1.year}</p>
+
+  <Toc items={toc} />
+
+  <p>
+    Un paradoxe traverse cette page : les prix ont beaucoup plus augmenté que les revenus, et pourtant la part du revenu consacrée au logement a baissé en moyenne. C'est que la hausse n'a pas touché tout le monde.
+    Elle a enrichi ceux qui possédaient déjà un logement, et rendu l'achat plus difficile pour les autres.
+  </p>
+
+  <h2 id="parc"><span class="num">1</span>Comment la France est logée</h2>
+
+  <h3 id="nombre"><span class="num">1.1</span>Le nombre de logements</h3>
+  <p>
+    Depuis {p0.year}, le nombre de logements a augmenté de {pctInt(p1.indice_ensemble - 100)}, contre {pctInt(p1.indice_population - 100)} pour la population. <strong>Il faut davantage de logements pour loger le même nombre de personnes</strong> :
+    on se met en couple plus tard, on se sépare plus souvent, et les personnes âgées, plus nombreuses, vivent souvent seules. Une résidence principale abrite ainsi {pctInt(-occupants)} de personnes de moins qu'en {p0.year}.
+  </p>
+  <p>
+    La hausse ralentit : {pct(rythme(2016, p1.year))} par an depuis 2016, contre {pct(rythme(2000, 2010))} dans les années 2000. Cela tient à la baisse de la <a href="#construire">construction</a>.
+    Le pays n'est pas pour autant mal doté : avec environ {rp("logements-pour-1000-habitants")} logements pour 1 000 habitants, il est <a href={src("logements-pour-1000-habitants")}>au deuxième rang de l'OCDE</a>. Le manque se concentre là où l'emploi attire.
+  </p>
+  <Chart id="logement-parc" />
+
+  <h3 id="vacants"><span class="num">1.2</span>Logements vides et résidences secondaires</h3>
+  <p>
+    Près de {millions((p1.milliers * p1.part_vacants) / 1e5)} de logements sont vides en {p1.year}, soit {pct(p1.part_vacants)} du total. Cette part a augmenté de {vacMin.year} ({pct(vacMin.part_vacants)}) à {vacMax.year} ({pct(vacMax.part_vacants)}), et recule depuis.
+    Une explication probable est que l'on construit moins alors que le nombre de ménages continue d'augmenter, ce qui pousse à utiliser les logements existants.
+  </p>
+  <p>
+    <strong>Tous ces logements ne sont pas disponibles.</strong> Beaucoup sont entre deux locataires, en vente, en travaux ou dans une succession. D'autres se trouvent là où peu de gens cherchent à habiter : la part de logements vides est de {pct(terr.rural.vacants)} hors des agglomérations.
+    Elle atteint cependant {pct(terr.paris.vacants)} dans l'agglomération parisienne, où la demande est forte. Les résidences secondaires, elles, sont surtout à la campagne et dans les petites villes : {pct(terr.rural.secondaires)} des logements hors agglomération, contre {pct(terr.paris.secondaires)} dans celle de Paris.
+  </p>
+  <Chart id="logement-vacants" />
+
+  <h3 id="statut"><span class="num">1.3</span>Propriétaires et locataires</h3>
+  <p>
+    En {s1.year}, {pct(s1.proprietaires)} des ménages sont propriétaires, contre {pct(s0.proprietaires)} en {s0.year}. La part a cessé d'augmenter vers 2010. <strong>Cette stabilité cache deux mouvements opposés.</strong>
+    Les propriétaires sans emprunt sont passés de {pct(s0.sans_charge)} à {pct(s1.sans_charge)} des ménages, parce que la population vieillit et que les générations du baby-boom ont fini de payer leur logement.
+    Ceux qui remboursent encore sont passés de {pct(accMax.accedants)} en {accMax.year} à {pct(s1.accedants)}. Leur part était un peu remontée dans les années 2010, avec la baisse des taux, mais elle recule depuis 2020.
+  </p>
+  <p>
+    On devient donc propriétaire en vieillissant : {pctInt(prop(age["moins-30"]))} des ménages de moins de 30 ans le sont, {pctInt(prop(age["30-39"]))} des trentenaires et {pctInt(prop(age["75-plus"]))} à 75 ans ou plus.
+  </p>
+  <p>
+    <strong>Parmi les jeunes, l'écart entre riches et pauvres s'est creusé.</strong> Chez les 25-44 ans, {pctInt(rp("proprietaires-jeunes-modestes-1973"))} du quart le plus modeste étaient propriétaires en 1973, et {pctInt(rp("proprietaires-jeunes-modestes-2013"))} en 2013. Dans le quart le plus aisé, la part est passée d'environ {pctInt(rp("proprietaires-jeunes-aises-1973"))}
+    à {pctInt(rp("proprietaires-jeunes-aises-2013"))}. L'<a href={src("proprietaires-jeunes-modestes-2013")}>étude</a> qui donne ces chiffres cite la hausse des prix, le recul de la petite propriété rurale, les familles monoparentales plus nombreuses et l'aide des parents, qui a surtout augmenté chez les plus aisés.
+  </p>
+  <Chart id="logement-statut" />
+
+  <h3 id="statut-europe"><span class="num">1.4</span>Comparaison européenne</h3>
+  <p>
+    En {ye}, {pct(val("proprietaires", "FR", ye))} des habitants vivent dans un logement que leur ménage possède en France, contre {pct(val("proprietaires", "EU27_2020", ye))} dans l'Union européenne. C'est le {ordinal(place("proprietaires"))} niveau des {nPays} pays comparés.
+    {avecArticle(premier("proprietaires").geo).replace(/^./, (c) => c.toUpperCase())} est en tête ({pct(premier("proprietaires").value)}), l'Allemagne en dernier ({pct(val("proprietaires", "DE", ye))}).
+  </p>
+  <p>
+    <strong>Un pays de propriétaires n'est pas un pays plus riche.</strong> En Europe de l'Est, beaucoup de logements publics ont été vendus à leurs occupants dans les années 1990. En Europe du Sud, la location et le logement social sont peu développés.
+    En Allemagne et en Autriche, l'offre locative est large et les locataires bien protégés : louer toute sa vie y est courant. Être propriétaire protège des hausses de loyer, mais rend plus coûteux un déménagement pour un emploi.
+  </p>
+  <Chart id="logement-europe-proprietaires" />
+
+  <h2 id="budget"><span class="num">2</span>Ce que le logement pèse dans le budget</h2>
+
+  <h3 id="effort"><span class="num">2.1</span>Selon le revenu et le statut</h3>
+  <p>
+    En {ye1}, les ménages consacrent en moyenne {pct(eb.net)} de leur revenu à leur logement, une fois les aides déduites. C'est moins qu'en {ye0} ({pct(ea.net)}). <strong>L'essentiel de la baisse vient de la suppression de la taxe d'habitation</strong> sur les résidences principales,
+    qui représentait {pct(ea.taxe_habitation)} du revenu. La hausse de la taxe foncière en a repris une petite partie aux propriétaires.
+  </p>
+  <p>
+    <strong>Le quart le plus modeste n'en a pas profité.</strong> Son taux d'effort est passé de {pct(q1a.net)} à {pct(q1b.net)}, alors que celui du quart le plus aisé reculait de {pct(q4a.net)} à {pct(q4b.net)}. Ses dépenses ont pourtant un peu baissé par rapport à son revenu. Mais les aides au logement,
+    qui couvraient {pct(-q1a.aides)} de ce revenu, n'en couvrent plus que {pct(-q1b.aides)} après les économies faites entre 2017 et 2021.
+  </p>
+  <p>
+    Le statut compte aussi beaucoup. Un propriétaire sans emprunt consacre {pct(st("non-accedant", ye1))} de son revenu à se loger, un locataire du privé {pct(st("prive", ye1))}. Chez les plus modestes, le locataire du privé y consacre {pct(sm("prive", ye1))}, contre {pct(sm("social", ye1))} dans le logement social.
+    L'écart avec les propriétaires qui remboursent est à nuancer : une partie de leur mensualité est une épargne, puisqu'elle paie un bien qui leur appartiendra.
+  </p>
+  <Chart id="logement-effort" />
+
+  <h3 id="budget-europe"><span class="num">2.2</span>Comparaison européenne</h3>
+  <p>
+    Eurostat mesure le coût du logement autrement, sans le remboursement du capital emprunté. En {ye}, il représente {pct(val("cout-ensemble", "FR", ye))} du revenu disponible en France, près de la moyenne européenne ({pct(val("cout-ensemble", "EU27_2020", ye))}).
+    Pour les personnes pauvres, c'est {pct(val("cout-pauvres", "FR", ye))}, un peu plus que dans l'Union ({pct(val("cout-pauvres", "EU27_2020", ye))}).
+  </p>
+  <p>
+    Partout, les plus pauvres paient une part bien plus grande : on peut réduire d'autres dépenses, pas se passer de logement. La Grèce est la plus touchée, car les revenus y ont fortement chuté après 2008. Au Danemark, en Suède et en Allemagne, les locataires sont plus nombreux, et ils paient un loyer alors qu'un propriétaire sans emprunt n'a que ses charges et ses taxes.
+    En France, la part a peu changé en moyenne depuis 2010, mais elle a augmenté d'environ {fmt.int(val("cout-pauvres", "FR", ye) - val("cout-pauvres", "FR", 2010))} points pour les personnes pauvres, alors qu'elle baissait dans l'Union.
+  </p>
+  <Chart id="logement-europe-cout" />
+
+  <h2 id="prix"><span class="num">3</span>Les prix</h2>
+
+  <h3 id="prix-revenu"><span class="num">3.1</span>Prix, loyers et revenus</h3>
+  <p>
+    De 1965 à 2000, le prix d'un même logement a suivi à peu près le revenu des ménages : l'indice est resté entre {fmt.int(Math.min(...avant2000))} et {fmt.int(Math.max(...avant2000))}, pour une base 100 en 2000. <strong>Puis il a décroché.</strong> Entre 2000 et 2007, les prix ont augmenté de {pctInt(evolution(px(2000).prix, px(2007).prix))},
+    le revenu moyen par ménage de {pctInt(evolution(revenu(px(2000)), revenu(px(2007))))}. L'indice a culminé à {fmt.int(pic.prixRevenu)} en {pic.year}, avant de revenir à {fmt.int(f.prixRevenu)} en {y}.
+  </p>
+  <p>
+    <strong>Depuis 2000, les loyers ont suivi les revenus</strong>, et même un peu moins ({fmt.int(f.loyersRevenu)} en {y}). Leur hausse annuelle est plafonnée en cours de bail, et un locataire ne peut pas s'endetter pour payer plus : le loyer reste limité par son revenu. Un acheteur, lui, peut emprunter davantage quand le crédit devient moins cher.
+  </p>
+  <p>
+    Cela explique le paradoxe du début. La hausse des prix ne pèse que sur ceux qui achètent. Ceux qui possédaient déjà leur logement ont vu leur patrimoine augmenter sans rien dépenser. La hausse a donc creusé l'écart entre générations, et entre familles qui transmettent un logement et les autres.
+  </p>
+  <Chart id="logement-prix-revenu" />
+
+  <h3 id="credit"><span class="num">3.2</span>Pourquoi les prix ont monté, puis reculé</h3>
+  <p>
+    <strong>Le crédit a donné aux acheteurs les moyens de payer plus.</strong> La durée moyenne des prêts pour acheter un logement ancien est passée de {fmt.int(px(2000).duree_prets)} ans en 2000 à {fmt.int(px(2007).duree_prets)} ans en 2007 et {fmt.int(f.duree_prets)} ans en {y}. Le taux moyen des crédits est tombé de {pct(c0.taux)} en {c0.year} à {pct(tauxBas.taux)} en {tauxBas.year}.
+    À cette date, le prix rapporté au revenu était {pctInt(cr(tauxBas.year).prix - 100)} plus élevé qu'en {c0.year}, mais la mensualité pour acheter le même logement avait baissé de {pctInt(100 - cr(tauxBas.year).mensualite)}.
+  </p>
+  <p>
+    <strong>L'offre n'a pas suivi.</strong> Quand la demande augmente, on peut construire plus ou payer plus cher. En France, l'offre réagit peu : selon le <a href={URL_TRESOR}>Trésor</a>, quand les prix augmentent de 1 %, la construction n'augmente que d'environ {fmt.dec1(rp("elasticite-offre"))} % dans les agglomérations, à cause du relief et surtout des règles d'urbanisme.
+    Une baisse des taux y fait surtout monter les prix. Elle profite donc en partie aux vendeurs.
+  </p>
+  <p>
+    <strong>Depuis 2022, le mécanisme s'est inversé.</strong> Pour freiner l'inflation, la Banque centrale européenne a relevé ses taux, et celui des crédits est monté à {pct(tauxHaut.taux)} en {tauxHaut.year}. Rapportés au revenu, les prix ont baissé de {pctInt(-evolution(pic.prixRevenu, px(2024).prixRevenu))} entre {pic.year} et 2024.
+    L'essentiel vient des revenus, qui ont augmenté de {pctInt(evolution(revenu(pic), revenu(px(2024))))} avec l'inflation, alors que les prix ne reculaient que de {pctInt(-evolution(pic.prix, px(2024).prix))} : beaucoup de propriétaires préfèrent attendre plutôt que vendre moins cher.
+    Au {nomTrim(t1)}, l'<a href={URL_PRIX}>indice de l'Insee</a> est {pctInt(-evolution(tMax.indice, t1.indice))} sous son maximum du {nomTrim(tMax)}{t1.indice < tAn.indice ? `, et il a encore baissé d'environ ${pctInt(-evolution(tAn.indice, t1.indice))} en un an` : ""}.
+  </p>
+  <p>
+    La mensualité ne dit pas tout. À mensualité égale, un prix plus élevé demande un apport plus important et un remboursement plus long. C'est un obstacle surtout pour les ménages sans épargne ni aide familiale.
+  </p>
+  <Chart id="logement-credit" />
+
+  <h3 id="prix-europe"><span class="num">3.3</span>Comparaison européenne</h3>
+  <p>
+    La France n'est pas un cas isolé : les prix ont augmenté plus vite que les revenus dans une grande partie de l'Europe au début des années 2000, quand les taux ont baissé. Les trajectoires ont ensuite divergé. En Irlande et en Espagne, où l'on avait beaucoup construit à crédit, les prix se sont effondrés après 2008.
+    En France, ils ont résisté.
+  </p>
+  <p>
+    En {ye}, les prix rapportés au revenu sont de {pctInt(100 - val("prix-revenu", "FR", ye))} <em>inférieurs</em> à leur moyenne de longue période en France, après la correction récente. Ils la dépassent de {pctInt(val("prix-revenu", "PT", ye) - 100)} au Portugal, porté par la demande étrangère et le tourisme, et de {pctInt(val("prix-revenu", "NL", ye) - 100)} aux Pays-Bas.
+    Cette moyenne comprend toutefois les vingt années de prix élevés : par rapport à 2000, les prix français restent {pctInt(evolution(val("prix-revenu", "FR", 2000), val("prix-revenu", "FR", ye)))} plus hauts selon cette mesure.
+  </p>
+  <Chart id="logement-europe-prix" />
+
+  <h3 id="prix-lieu"><span class="num">3.4</span>Selon le lieu</h3>
+  <p>
+    La moyenne nationale décrit mal les situations locales. Un appartement se vend {euros(chere.appartement)} le mètre carré à {chere.nom}, contre {euros(abordable.appartement)} à {abordable.nom} : {fmt.int(chere.appartement / abordable.appartement)} fois plus. Entre départements, le prix médian va de {euros(dep.at(-1).ensemble)} dans la {dep.at(-1).nom} à {euros(dep[0].ensemble)} à {dep[0].nom}.
+    La médiane nationale est de {euros(france.ensemble)}.
+  </p>
+  <p>
+    <strong>On paie surtout l'emplacement.</strong> À qualité égale, le coût de construction varie bien moins d'un lieu à l'autre que celui du terrain. Les emplois qualifiés se concentrent dans quelques métropoles, et le littoral et les Alpes attirent retraités, touristes et résidences secondaires. À l'inverse, les prix sont bas là où la population et l'emploi reculent.
+  </p>
+  <p>
+    Ces écarts freinent la mobilité. Un salarié modeste qui trouverait un emploi mieux payé dans une métropole peut y perdre en logement ce qu'il y gagne en salaire, et le propriétaire d'une région peu demandée ne peut pas racheter l'équivalent ailleurs.
+  </p>
+  <Chart id="logement-prix-m2" />
+
+  <h2 id="construire"><span class="num">4</span>Construire et vendre</h2>
+  <p>
+    <strong>Les années 1960 et 1970 ont été une période exceptionnelle.</strong> On construisait en moyenne {enMilliers(moyenne(1968, 1977))} logements par an entre 1968 et 1977, avec un record de {enMilliers(chMax.commences)} en {chMax.year}. Il fallait rattraper le retard d'après-guerre, loger les familles du baby-boom et les personnes venues travailler en ville, et l'État finançait massivement les grands ensembles.
+    Une fois ce rattrapage achevé, le rythme est tombé à {enMilliers(moyenne(1978, 1999))} par an jusqu'en 1999.
+  </p>
+  <p>
+    <strong>Ensuite, la construction suit surtout le crédit et la fiscalité.</strong> Elle remonte jusqu'en 2006 avec la baisse des taux et les réductions d'impôt pour l'investissement locatif, chute avec la crise de 2008, puis rebondit en 2017. En {chMin.year}, elle tombe à {enMilliers(chMin.commences)}, le niveau le plus bas depuis {series[0].year}.
+    Les ménages empruntent moins, et les coûts de construction ont augmenté. Le prix des terrains, lui, baisse lentement, si bien que des promoteurs <a href={URL_TRESOR}>reportent ou abandonnent</a> des projets. L'avantage fiscal Pinel a aussi pris fin en décembre 2024.
+  </p>
+  <p>
+    En {y}, {enMilliers(f.commences)} logements ont été mis en chantier, soit {fmt.dec1(parMenage(f))} pour 1 000 ménages, contre {fmt.dec1(parMenage(px(1975)))} en 1975. Le Trésor estime les besoins à environ {enMilliers(rp("besoins-2020-2030") / 10)} par an pour la décennie 2020. Moins construire aujourd'hui ne se voit pas tout de suite, car le neuf ajoute moins de 1 % au parc chaque année.
+    Mais l'effet s'accumule dans les villes où la population augmente, et touche d'abord ceux qui cherchent à se loger : les jeunes, les familles qui s'agrandissent, les personnes qui déménagent.
+  </p>
+  <p>
+    Les ventes de logements anciens réagissent encore plus vite que les prix : {enMilliers(vMax.ventes_ancien)} en {vMax.year}, {enMilliers(vMin.ventes_ancien)} en {vMin.year}, puis {enMilliers(f.ventes_ancien)} en {y}, avec le recul des taux.
+  </p>
+  <Chart id="logement-construction" />
+
+  <h2 id="public"><span class="num">5</span>Logement social et aides publiques</h2>
+
+  <h3 id="social"><span class="num">5.1</span>Le logement social</h3>
+  <p>
+    La France compte environ {millions(rp("parc-social-2025") / 1e6)} de logements sociaux. Le loyer médian y est de {fmt.dec1(rp("loyer-median-social"))} € par mètre carré, <a href={URL_TRESOR}>deux fois moins que dans le privé</a> ({fmt.dec1(rp("loyer-median-prive"))} €).
+    Fin {so1.year}, {fmt.dec1(so1.demandes / 1e6)} millions de ménages en demandaient un, soit {pctInt(evolution(so0.demandes, so1.demandes))} de plus qu'en {so0.year}. Dans le même temps, les attributions ont baissé de {pctInt(-evolution(so0.attributions, so1.attributions))}. Il y a {fmt.dec1(so1.demandes / so1.attributions)} demandes pour une attribution, contre {fmt.dec1(so0.demandes / so0.attributions)} en {so0.year}.
+  </p>
+  <p>
+    <strong>Les attributions baissent parce que les locataires restent plus longtemps.</strong> La plupart portent sur des logements libérés par un locataire, et non sur du neuf. Or le privé et l'achat sont devenus trop chers pour beaucoup de locataires, qui ne partent plus : {pct(rp("parc-social-mobilite-2025"))} ont déménagé dans l'année, contre <a href={src("parc-social-mobilite-2025")}>{pct(rp("parc-social-mobilite-2019"))} en 2019</a>.
+    Près d'un tiers des demandes viennent d'ailleurs de locataires déjà en HLM qui cherchent un logement plus adapté.
+  </p>
+  <p>
+    Le choix est difficile. Réserver davantage le logement social aux plus pauvres aiderait ceux qui en ont le plus besoin, mais risquerait de concentrer la pauvreté dans certains quartiers. Le laisser ouvert à une large partie de la population favorise la mixité, mais allonge l'attente.
+  </p>
+  <Chart id="logement-social" />
+
+  <h3 id="aides"><span class="num">5.2</span>Les aides au logement</h3>
+  <p>
+    Les aides publiques atteignent {fmt.dec1(a1.total)} milliards d'euros en {a1.year}, soit {pct(a1.pct_pib)} du PIB. <strong>Leur poids a beaucoup baissé</strong> depuis {aMax.year} ({pct(aMax.pct_pib)}), quand l'État soutenait le bâtiment après la crise financière. Les avantages fiscaux ont été réduits, notamment la déduction des intérêts d'emprunt.
+    Les aides versées aux ménages, comme les APL, sont passées de {pct(pibAide(aMax, "prestations"))} à {pct(pibAide(a1, "prestations"))} du PIB : baisse de 5 € par mois en 2017, montants gelés ou peu relevés, puis calcul sur les revenus récents depuis 2021.
+    En sens inverse, le logement est aussi très taxé : il rapporte environ <a href={URL_COMPTE}>{fmt.int(rp("prelevements-logement-2025-md"))} milliards d'euros</a> aux administrations, avec la taxe foncière, la TVA et les droits payés à l'achat.
+  </p>
+  <p>
+    <strong>À qui profitent les aides ?</strong> Les APL vont aux ménages modestes et réduisent leur dépense. Mais là où l'offre est limitée, une partie finit chez les propriétaires. L'Insee a comparé des agglomérations semblables où les barèmes diffèrent : là où l'aide est plus élevée, les loyers du privé le sont aussi, <a href={src("aides-loyers-effet")}>d'environ {fmt.int(rp("aides-loyers-effet"))} %</a>, sans que l'offre augmente.
+    Le même problème touche les aides à l'achat ou à l'investissement, qui font aussi monter le prix des terrains. Les aides sont donc plus efficaces quand on peut construire.
+  </p>
+  <Chart id="logement-aides" />
+
+  <h2 id="inegalites"><span class="num">6</span>Les inégalités de logement</h2>
+
+  <h3 id="conditions"><span class="num">6.1</span>La qualité du logement</h3>
+  <p>
+    Début 2024, {pctInt(cond.ensemble.surpeuple)} des ménages vivent dans un logement surpeuplé, une part presque inchangée depuis 2013 ({pct(rp("surpeuplement-2013"))}). C'est {pctInt(cond.social.surpeuple)} des locataires du social et {pctInt(cond.prive.surpeuple)} de ceux du privé, mais {pctInt(cond.proprietaire.surpeuple)} des propriétaires.
+    Les couples avec trois enfants ou plus sont les plus touchés ({pctInt(rp("surpeuplement-familles-nombreuses"))}), car les grands logements à louer sont rares. Un propriétaire dispose en moyenne de {fmt.int(rp("surface-par-personne-proprietaires"))} m² par personne, un locataire de {fmt.int(rp("surface-par-personne-locataires"))} m².
+  </p>
+  <p>
+    Les locataires signalent aussi plus de défauts. {pctInt(cond.prive.froid)} de ceux du privé jugent leur logement trop difficile ou trop cher à chauffer, contre {pctInt(cond.proprietaire.froid)} des propriétaires. Une raison est que celui qui paie les travaux n'est pas celui qui paie la facture : le propriétaire bailleur a peu d'intérêt à isoler un logement qu'il n'occupe pas.
+    L'interdiction progressive de louer les logements les plus énergivores, depuis 2025, cherche à corriger ce défaut, au risque de retirer des logements de la location.
+  </p>
+  <Chart id="logement-conditions" />
+
+  <h3 id="patrimoine"><span class="num">6.2</span>Qui possède les logements</h3>
+  <p>
+    En 2022, {pctInt(mu("0").part_personnes)} des personnes de 25 ans ou plus ne possèdent aucun logement, et {pctInt(deuxOuPlus)} en possèdent au moins deux. Ces derniers détiennent, seuls ou à plusieurs, <a href={URL_MULTI}>les deux tiers des logements privés</a>. Les propriétaires d'au moins cinq logements, {pctInt(rp("bailleurs-5-logements-part-proprietaires"))} des propriétaires, possèdent la moitié des logements loués par des particuliers.
+  </p>
+  <p>
+    <strong>Le nombre de logements augmente avec le niveau de vie.</strong> Le niveau de vie médian est de {euros(mu("0").niveau_de_vie)} par an pour ceux qui n'en ont aucun, et de {euros(mu("10-plus").niveau_de_vie)} pour ceux qui en ont dix ou plus. Le lien joue dans les deux sens : il faut des revenus pour emprunter, et les loyers perçus augmentent ensuite le revenu.
+    La hausse des prix a renforcé cet écart, puisqu'elle a valorisé un patrimoine que {pctInt(mu("0").part_personnes)} des adultes n'ont pas. Ces bailleurs fournissent aussi une grande partie des logements à louer.
+  </p>
+  <Chart id="logement-multiproprietaires" />
+
+  <h3 id="sans-domicile"><span class="num">6.3</span>Les personnes sans domicile</h3>
+  <p>
+    Au printemps 2025, environ <strong>{enMilliers(rp("sans-domicile-2025"))} personnes</strong> sont sans domicile en France métropolitaine, dont un tiers d'enfants. La grande majorité est hébergée dans un centre ou à l'hôtel. Dans les agglomérations de 5 000 habitants ou plus, {enMilliers(sd["sans-abri"])} ont passé la nuit dehors ou dans un lieu non prévu pour dormir.
+  </p>
+  <p>
+    <strong>Leur nombre a environ doublé depuis 2012</strong>, à mode de calcul comparable : de {enMilliers(rp("sans-domicile-2012"))} à un nombre compris entre {enMilliers(rp("sans-domicile-2025-champ-2012-min"))} et {enMilliers(rp("sans-domicile-2025-champ-2012-max"))}. Une partie de la hausse vient de l'accueil des demandeurs d'asile et des réfugiés, dont ceux arrivés d'Ukraine.
+    Le chiffre augmente aussi quand on ouvre des places, car une personne hébergée en centre reste comptée sans domicile. Enfin, la sortie est bloquée : sans logement social ou privé accessible, on reste plus longtemps en hébergement. Travailler ne suffit pas toujours, puisqu'<a href={URL_SANS_DOMICILE}>une personne sans domicile sur cinq</a> a un emploi.
+  </p>
+  <Chart id="logement-sans-domicile" />
+
+  <h2 id="donnees"><span class="num">7</span>À propos des données</h2>
+  <p>
+    <strong>Périmètre.</strong> Sauf mention contraire, les chiffres portent sur la France hors Mayotte. Le parc de logements et les statuts d'occupation viennent des <a href={URL_PARC}>estimations annuelles de l'Insee et du ministère chargé du logement</a> ; les valeurs des trois dernières années sont provisoires. Le nombre de logements des années intermédiaires est calculé à partir du nombre de 1982 et de l'indice publié, avec un écart inférieur à 0,1 %.
+  </p>
+  <p>
+    <strong>Prix et revenus.</strong> La section 3.1 est un calcul de notre part à partir des <a href={URL_IGEDD}>séries de l'IGEDD</a>, un service d'inspection du ministère, qui raccorde les indices de l'Insee et des notaires. Le revenu est le revenu disponible de tous les ménages divisé par leur nombre : c'est une moyenne, qui augmente aussi quand les plus riches gagnent plus.
+    Avant les années 1990, les indices de prix sont moins précis. Eurostat mesure le revenu par habitant et non par ménage, ce qui explique une hausse plus faible dans la section 3.3 : la taille des ménages a diminué.
+  </p>
+  <p>
+    <strong>Mensualité.</strong> La section 3.2 suppose un achat financé en entier par un crédit à mensualités constantes, au taux et sur la durée moyens de l'année, tous crédits à l'habitat confondus. L'assurance, les frais de notaire et l'apport ne sont pas comptés. Le résultat décrit une tendance, pas le budget d'un acheteur particulier.
+  </p>
+  <p>
+    <strong>Taux d'effort.</strong> Il vient des <a href={URL_EFFORT}>enquêtes Logement de l'Insee</a>, comparables entre 2014 et 2024. Dans le logement social, une partie de la baisse des APL depuis 2018 a été compensée par une réduction de loyer imposée aux bailleurs. Les <a href={URL_CONDITIONS}>conditions de logement</a> viennent de la même enquête.
+    Le taux d'effort d'Eurostat repose sur une autre enquête et une autre définition : il sert à comparer les pays, pas à être rapproché du chiffre de l'Insee.
+  </p>
+  <p>
+    <strong>Prix au mètre carré.</strong> Les <a href={URL_DVF}>statistiques DVF</a> reprennent les ventes enregistrées par l'administration fiscale. L'Alsace, la Moselle et Mayotte n'y figurent pas, car les ventes y sont enregistrées autrement.
+  </p>
+  <p>
+    <strong>Construction.</strong> Le nombre de logements commencés est une estimation du ministère, corrigée des chantiers déclarés en retard : les dernières années peuvent être révisées. Il porte sur la France métropolitaine.
+  </p>
+  <p>
+    <strong>Personnes sans domicile.</strong> L'enquête de 2025 couvre plus de lieux que celle de 2012. L'Insee fournit donc une <a href={URL_SANS_DOMICILE}>estimation à champ constant</a>, la seule à utiliser pour mesurer l'évolution. Les personnes hébergées chez un proche faute de mieux ne sont pas comptées.
+  </p>
+  <p>
+    <strong>Sources.</strong> Insee (parc, enquête Logement, prix, <a href={URL_MULTI}>propriétaires</a>, personnes sans domicile), ministère chargé du logement (<a href={URL_COMPTE}>compte du logement 2025</a>, construction), IGEDD, Banque de France, <a href={URL_USH}>Union sociale pour l'habitat</a>, <a href={URL_TRESOR}>direction générale du Trésor</a> (Trésor-Éco n° 405) et Eurostat
+    (<a href={urlEurostat("ilc_lvho02")}>ilc_lvho02</a>, <a href={urlEurostat("ilc_mded01")}>ilc_mded01</a>, <a href={urlEurostat("tipsho60")}>tipsho60</a>). Quelques chiffres cités dans le texte ne sont publiés que dans la rédaction de ces études ; ils sont réunis, avec leur adresse, dans <a href={`${siteBase}/data/logement/reperes.csv`}>un fichier à part</a>.
+  </p>
+</Base>

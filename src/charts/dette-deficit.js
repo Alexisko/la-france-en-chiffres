@@ -161,7 +161,7 @@ export function evolutionEurope(pc, { width, domain, format, seuil, ticks, forma
       Plot.lineY(autres, { x: "year", y: "value", z: "geo", stroke: MUTED, strokeWidth: 1.2, clip: true }),
       Plot.lineY(ue, { x: "year", y: "value", stroke: "var(--ink-2)", strokeWidth: 2, strokeDasharray: "4 3" }),
       Plot.lineY(fr, { x: "year", y: "value", stroke: ACCENT, strokeWidth: 3 }),
-      Plot.text([fr.at(-1), ue.at(-1)], { x: "year", y: "value", text: (r) => `${r.geo === "FR" ? "France" : reference.court} ${format(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
+      Plot.text(ecarter([fr.at(-1), ue.at(-1)].filter(Boolean).map((r) => ({ ...r })), 0.036 * (domain[1] - domain[0])), { x: "year", y: "ly", text: (r) => `${r.geo === "FR" ? "France" : reference.court} ${format(r.value)}`, textAnchor: "start", dx: 6, fontWeight: 600, fill: (r) => (r.geo === "FR" ? ACCENT : "var(--ink-2)") }),
     ],
     bulle: { data: visibles, x: "year", y: "value", pointeur: "xy", contenu: (r) => {
       const valeur = (l) => l.find((q) => q.year === r.year);

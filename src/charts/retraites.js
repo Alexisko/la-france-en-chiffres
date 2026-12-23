@@ -162,7 +162,7 @@ const CAUSES = {
 const signe2 = (v) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2).replace(".", ",")}`;
 
 // Barres horizontales par pays
-function barresEurope(pc, { width, format, seuil }) {
+export function barresEurope(pc, { width, format, seuil }) {
   const y = Math.max(...pc.filter((r) => r.geo === "FR").map((r) => r.year));
   const d = nomCourt(pc.filter((r) => r.year === y).sort((a, b) => b.value - a.value), width);
   return {
@@ -197,10 +197,10 @@ export function ocdeParPays(rows) {
   return [...m.values()];
 }
 
-// Deux points par pays, reliés ; la France et la moyenne de l'OCDE sont surlignées.
+// Deux points par pays, reliés ; la France et la moyenne (`reference`, l'OCDE par défaut) sont surlignées.
 // `series` : [{ cle, nom, valeur: (d) => …, couleur, anneau }] ; un anneau reste visible quand les deux points se superposent.
 // La légende trie les pays selon l'une des deux séries (`tri` : celle du départ), l'autre départage les ex aequo.
-function pointsParPays(pays, { etroit, state, tri, series, domain, ticks, bulle }) {
+export function pointsParPays(pays, { etroit, state, tri, series, domain, ticks, bulle, reference = "OCDE", graduation = (v) => `${v} ans` }) {
   state.tri ??= tri;
   const [a, b] = series.map((s) => s.valeur);
   const [v1, v2] = series[0].cle === state.tri ? [a, b] : [b, a];
@@ -212,15 +212,15 @@ function pointsParPays(pays, { etroit, state, tri, series, domain, ticks, bulle 
     marginTop: 28,
     marginBottom: 10,
     height: 50 + d.length * 24,
-    x: { label: null, axis: "top", domain, ticks, tickFormat: (v) => `${v} ans`, grid: true },
+    x: { label: null, axis: "top", domain, ticks, tickFormat: graduation, grid: true },
     y: { label: null, domain: d.map((r) => r.nom), padding: 0.1 },
     color: { domain: series.map((s) => s.nom), range: series.map((s) => s.couleur) },
     legendeTri: { key: "tri", options: series.map((s) => ({ valeur: s.cle, nom: s.nom, couleur: s.couleur, anneau: s.anneau })) },
     marks: [
-      libelles((r) => r.geo !== "FR" && r.geo !== "OCDE"),
+      libelles((r) => r.geo !== "FR" && r.geo !== reference),
       libelles((r) => r.geo === "FR", { fontWeight: 700 }),
-      libelles((r) => r.geo === "OCDE", { fontWeight: 700, fill: "var(--ink-2)" }),
-      Plot.barX(d.filter((r) => r.geo === "FR" || r.geo === "OCDE"), { y: "nom", x1: domain[0], x2: domain[1], fill: (r) => (r.geo === "FR" ? "var(--accent)" : "var(--muted-mark)"), fillOpacity: 0.16 }),
+      libelles((r) => r.geo === reference, { fontWeight: 700, fill: "var(--ink-2)" }),
+      Plot.barX(d.filter((r) => r.geo === "FR" || r.geo === reference), { y: "nom", x1: domain[0], x2: domain[1], fill: (r) => (r.geo === "FR" ? "var(--accent)" : "var(--muted-mark)"), fillOpacity: 0.16 }),
       Plot.link(d, { y: "nom", x1: a, x2: b, stroke: MUTED, strokeWidth: 2.5 }),
       ...series.map((s) => (s.anneau
         ? Plot.dot(d, { y: "nom", x: s.valeur, stroke: () => s.nom, fill: "var(--bg)", strokeWidth: 2, r: etroit ? 6 : 7 })
