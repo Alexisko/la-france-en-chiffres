@@ -63,16 +63,14 @@ export function effort(classeur) {
   }
   // Quart des ménages aux revenus les plus bas, selon le statut (France hors Mayotte : premier bloc du tableau)
   for (const nom of ["Tableau complémentaire 2", "Tableau complémentaire 3"]) {
-    const rows = feuille(classeur, nom);
+    const tableau = feuille(classeur, nom);
+    const metropole = tableau.findIndex((r) => /^France métropolitaine$/.test(clean(r[0])));
+    const rows = metropole < 0 ? tableau : tableau.slice(0, metropole);
     const entete = rows[2].map(clean);
     const col = (re) => entete.findIndex((x) => re.test(x));
     const cols = [col(/^Loyers/), col(/^Remboursements/), col(/^Charges/), col(/énergétiques/), col(/^Taxe foncière/), col(/^Taxe d.habitation/), col(/brut$/), col(/^Aides/), col(/net$/)];
-    const vus = new Set();
     for (const r of remplir(rows, [0, 1]).filter((x) => annee(x[2]) && /^Inférieur à Q1/.test(clean(x[0])))) {
       const g = STATUTS.find(([, re]) => re.test(clean(r[1])));
-      const cle = `${r[1]}|${r[2]}`;
-      if (vus.has(cle)) continue;
-      vus.add(cle);
       out.push([+clean(r[2]), "statut-modestes", g[0], ...cols.map((i) => (i < 0 ? "" : un(r[i])))]);
     }
   }
