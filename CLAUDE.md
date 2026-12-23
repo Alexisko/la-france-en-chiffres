@@ -21,3 +21,20 @@ Site statique Astro + Observable Plot. Contenu en français.
 ## Méthode de travail avec Alexis
 
 Chaque page passe par quatre étapes : brief (questions, graphiques candidats, sources), brouillon avec vraies données et capture, relecture d'Alexis, approfondissement des angles retenus. Ne pas publier une page sans sa relecture.
+
+### Relecture sur l'aperçu commentable (toujours, pour toute page nouvelle ou remaniée)
+
+Sans attendre qu'Alexis le demande, présenter le brouillon avec `npm run relecture`, pas `astro preview` :
+
+1. Sur le Mac d'Alexis, dans un worktree séparé de la branche à relire : `npm ci`, puis, détaché,
+   `npm run relecture -- --nom <page> --fil "<adresse de la conversation>"`. Le serveur affiche l'adresse
+   (port 4560, ou le suivant s'il est pris). Donner à Alexis le lien direct de la page.
+2. Alexis commente la page. **Les brouillons (`relectures/<page>/brouillon.json`) ne sont pas des
+   demandes : ne pas les lire ni agir dessus.**
+3. « Terminer la relecture » copie tous les commentaires en un seul message, qu'Alexis colle dans la
+   conversation. Le même texte est gardé dans `relectures/<page>/<date>.md`, dans le dossier principal du dépôt.
+   Traiter alors tous les commentaires, et répondre point par point avec leurs numéros.
+4. Pour un nouveau tour, reconstruire dans le même worktree (`npm run build`) : le serveur sert la nouvelle
+   version au rechargement. Reconstruire seulement une fois la relecture terminée.
+
+`relectures/` est hors git, car le dépôt est public : ne jamais publier ces fichiers.

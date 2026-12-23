@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "relecture": "astro build && node scripts/relecture/serveur.mjs",
     "data:depenses-publiques": "node scripts/fetch-eurostat-cofog.mjs",
     "data:population": "node scripts/fetch-insee-population.mjs",
     "data:impots": "node scripts/fetch-eurostat-impots.mjs && node scripts/fetch-impots-repartition.mjs",
