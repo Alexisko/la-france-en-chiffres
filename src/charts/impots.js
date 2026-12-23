@@ -695,22 +695,25 @@ export const charts = [
     data: ADMINISTRATIONS,
     source: SOURCE,
     notes: "« État et organismes centraux » : l'État et les organismes qui en dépendent (opérateurs, agences). « Sécurité sociale » : régimes de retraite, assurance maladie, Unédic… La part de l'Union européenne correspond aux droits de douane et prélèvements qu'elle reçoit directement ; la contribution de la France au budget européen n'est pas un prélèvement de l'UE.",
-    plot: (adm) => {
+    plot: (adm, state, width = 800) => {
+      // Écran étroit : noms dans les aires plutôt qu'à droite du graphique
+      const etroit = width < 600;
       const d = partsAdministrations(adm);
       const order = Object.keys(ADMINISTRATIONS_NOMS);
       const last = Math.max(...d.map((r) => r.year));
       const labels = d.filter((r) => r.year === last && r.sector !== "S212");
       return {
         marginLeft: 52,
-        marginRight: 245,
+        marginRight: etroit ? 16 : 245,
         y: { grid: true, label: null, tickFormat: (v) => `${v} %`, domain: [0, 100] },
-        x: { label: null, tickFormat: fmt.year },
+        x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
         color: { domain: order.map((s) => ADMINISTRATIONS_NOMS[s]), range: order.map((s) => COULEURS_ADM[s]) },
         marks: [
           Plot.areaY(d, Plot.stackY({ x: "year", y: "part", fill: "nom", order: order.map((s) => ADMINISTRATIONS_NOMS[s]) })),
           Plot.text(labels, Plot.stackY({
             x: "year", y: "part", z: "nom", order: order.map((s) => ADMINISTRATIONS_NOMS[s]),
-            text: (r) => `${r.nom} : ${fmt.int(r.part)} %`, textAnchor: "start", dx: 6, fill: (r) => COULEURS_ADM[r.sector], fontWeight: 600,
+            text: (r) => `${r.nom} : ${fmt.int(r.part)} %`, textAnchor: etroit ? "end" : "start", dx: etroit ? -10 : 6,
+            fill: (r) => (etroit ? "#fff" : COULEURS_ADM[r.sector]), fontWeight: 600,
           })),
           Plot.ruleY([0]),
         ],
