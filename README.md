@@ -29,6 +29,7 @@ npm run data:depenses-publiques   # Eurostat gov_10a_main, gov_10a_exp, nama_10_
 npm run data:impots               # Eurostat gov_10a_taxag, DGFiP (IR par dixième), Insee (tableau 3.217, comptes distribués) → public/data/impots/
 npm run data:dette-deficit        # Insee (tableaux 3.101 et 3.106, dette trimestrielle), Eurostat (déficit, dette, taux, détenteurs) → public/data/dette-deficit/
 npm run data:retraites            # COR (rapport annuel), Drees (panorama des retraites), Insee (mortalité par niveau de vie), Eurostat (dépenses de pensions, revenu des 65 ans ou plus), OCDE (âges de départ) → public/data/retraites/
+npm run data:logement             # Insee (parc de logements, enquête Logement, prix, multipropriétaires, sans-domicile), SDES (compte du logement), IGEDD (séries longues), USH (demande de logement social), DVF (prix au m²), Eurostat → public/data/logement/ (sauf reperes.csv, tenu à la main)
 npm run data:retraites-causes     # causes de la baisse du nombre de 20-64 ans par personne de 65 ans ou plus, partage des années de vie gagnées, effet de la croissance : calcul à partir de scripts/data/ (ONU, sans réseau)
 ```
 
