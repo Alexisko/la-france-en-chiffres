@@ -5,7 +5,7 @@ import Toc from "../components/Toc.astro";
 import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
-import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE } from "../charts/retraites.js";
+import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE, URL_ONU } from "../charts/retraites.js";
 
 const D = "/data/retraites";
 const lire = (f) => readCsv(`${D}/${f}.csv`);
@@ -52,6 +52,20 @@ const de = (a) => demo.find((r) => r.year === a);
 const dem0 = demo[0], demFin = demo.at(-1);
 const eff = lire("effectifs");
 const e0 = eff[0], e1 = eff.at(-1);
+
+// Causes de la baisse du rapport démographique
+const scen = lire("causes-scenarios");
+const sc = (k, a) => scen.find((r) => r.scenario === k && r.year === a).rapport;
+const contrib = lire("causes-contributions");
+const [k0, k1, k2] = [contrib[0].debut, Math.min(...contrib.map((r) => r.fin)), Math.max(...contrib.map((r) => r.fin))];
+const effet = (cause, fin) => contrib.find((r) => r.cause === cause && r.fin === fin).contribution;
+const partCause = (cause, fin) => (100 * effet(cause, fin)) / (sc("reel", fin) - sc("reel", k0));
+// Entre k1 et k2 : différence des effets cumulés depuis k0
+const partFuture = (cause) => (100 * (effet(cause, k2) - effet(cause, k1))) / (sc("reel", k2) - sc("reel", k1));
+const essais = lire("causes-robustesse").map((r) => 100 * r.part_vie);
+const debuts = lire("causes-robustesse").map((r) => r.debut);
+const e65 = lire("causes-esperance");
+const gain65 = (s) => { const l = e65.filter((r) => r.sexe === s); return l.at(-1).esperance_65 - l[0].esperance_65; };
 
 // 3. Pensions
 const pensions = lire("pensions");
@@ -115,7 +129,10 @@ const toc = [
     { id: "depenses", label: "1.1 Montant et évolution" },
     { id: "depenses-europe", label: "1.2 Comparaison européenne" },
   ] },
-  { id: "demographie", label: "2. Actifs et retraités" },
+  { id: "demographie", label: "2. Actifs et retraités", children: [
+    { id: "rapport", label: "2.1 Combien d'actifs par retraité" },
+    { id: "causes", label: "2.2 Est-ce parce qu'on vit plus longtemps ?" },
+  ] },
   { id: "pensions", label: "3. Combien touchent les retraités", children: [
     { id: "pension-moyenne", label: "3.1 La pension moyenne" },
     { id: "repartition", label: "3.2 Petites et grandes pensions" },
@@ -186,6 +203,8 @@ const toc = [
   <Chart id="retraites-europe-depenses" />
 
   <h2 id="demographie"><span class="num">2</span>Actifs et retraités</h2>
+
+  <h3 id="rapport"><span class="num">2.1</span>Combien d'actifs par retraité</h3>
   <p>
     Le nombre de retraités est passé de {millions(e0.ensemble / 1000)} fin {e0.year} à {millions(e1.ensemble / 1000)} fin {e1.year}. Le nombre de cotisants augmente aussi, mais moins vite :
     on comptait {fmt.dec1(cot0.rapport)} cotisants pour un retraité en {cot0.year}, et {fmt.dec1(cotObs.rapport)} en {cotObs.year}.
@@ -196,6 +215,34 @@ const toc = [
     et il y en aurait {fmt.dec1(demFin.rapport)} en {demFin.year}. À cette date, le COR prévoit {fmt.dec1(cotFin.rapport)} cotisant par retraité.
   </p>
   <Chart id="retraites-cotisants" />
+
+  <h3 id="causes"><span class="num">2.2</span>Est-ce parce qu'on vit plus longtemps ?</h3>
+  <p>
+    « On vit plus longtemps, donc il faut travailler plus longtemps » : l'allongement de la vie est-il vraiment la cause de la baisse du nombre d'actifs par retraité ? Pour le savoir, nous avons recalculé la population française depuis {k0} en changeant
+    une seule chose à la fois : la mortalité, le nombre d'enfants ou les migrations. On compare ici les 20-64 ans aux 65 ans ou plus, sans tenir compte de l'emploi ni de l'âge de départ.
+  </p>
+  <p>
+    <strong>L'allongement de la vie est la première cause, mais pas la seule.</strong> De {k0} à {k1}, le rapport est passé de {fmt.dec1(sc("reel", k0))} à {fmt.dec1(sc("reel", k1))}. L'allongement de la vie explique environ
+    {pctInt(partCause("vie", k1))} de cette baisse : à 65 ans, il reste environ {fmt.int(gain65("hommes"))} ans de plus à vivre qu'en {k0} pour les hommes{Math.round(gain65("hommes")) === Math.round(gain65("femmes")) ? " comme pour les femmes" : <> et {fmt.int(gain65("femmes"))} ans de plus pour les femmes</>}. Si la mortalité était restée celle de {k0}, il y aurait
+    {fmt.dec1(sc("vie", k1))} personnes de 20 à 64 ans par personne de 65 ans ou plus.
+  </p>
+  <p>
+    <strong>Les naissances expliquent l'essentiel du reste.</strong> Environ {pctInt(partCause("baby-boom", k1))} de la baisse vient de la population déjà présente en {k0}, surtout des générations nombreuses du baby-boom, qui ont depuis atteint 65 ans.
+    Environ {pctInt(partCause("naissances", k1))} vient des générations suivantes : depuis le milieu des années 1970, les femmes ont en général moins de 2,1 enfants, le niveau qui permet de renouveler les générations.
+  </p>
+  <p>
+    <strong>Les migrations changent peu le résultat.</strong> Elles ont freiné la baisse, mais faiblement : sans elles, le rapport serait de {fmt.dec1(sc("migrations", k1))} au lieu de {fmt.dec1(sc("reel", k1))}. Les immigrés arrivent souvent jeunes, mais ils vieillissent aussi.
+  </p>
+  <Chart id="retraites-causes-parts" />
+  <p>
+    <strong>À l'avenir, les naissances pèseraient autant que l'allongement de la vie.</strong> De {k1} à {k2}, chacun expliquerait environ {pctInt(partFuture("vie"))} de la nouvelle baisse, si la fécondité reste proche de 1,45 enfant par femme comme le suppose l'Insee.
+  </p>
+  <p>
+    Ces chiffres dépendent des choix de calcul. Selon l'année de départ (de {Math.min(...debuts)} à {Math.max(...debuts)}) et le nombre d'enfants pris comme référence, l'allongement de la vie explique de {pctInt(Math.min(...essais))} à {pctInt(Math.max(...essais))} de la baisse jusqu'en {k1}.
+    Une <a href="https://www.insee.fr/fr/statistiques/1521327">étude de l'Insee</a> arrive à une conclusion proche : l'allongement de la vie explique la tendance de fond, et le baby-boom une accélération temporaire.
+    Connaître la cause ne dit pas quoi faire : reculer l'âge de départ est une réponse possible, comme augmenter l'emploi ou les prélèvements, ou réduire les pensions.
+  </p>
+  <Chart id="retraites-causes-scenarios" />
 
   <h2 id="pensions"><span class="num">3</span>Combien touchent les retraités</h2>
 
@@ -365,6 +412,11 @@ const toc = [
   <p>
     <strong>Projections.</strong> Elles datent de juin 2026 et tiennent compte de la suspension de la réforme de 2023. Elles ne comprennent pas les mesures de la
     <a href="https://www.assemblee-nationale.fr/dyn/17/dossiers/PLFSS_2027">loi de financement de la sécurité sociale pour 2027</a>, adoptée par le Parlement en décembre 2026.
+  </p>
+  <p>
+    <strong>Causes de la baisse du nombre d'actifs par retraité.</strong> La section 2.2 est un calcul de notre part. Il part de la population, des taux de mortalité par âge et de la fécondité publiés par <a href={URL_ONU}>l'ONU</a> pour la France métropolitaine,
+    et en déduit les migrations par âge. Après 2023, il reprend les <a href="https://www.insee.fr/fr/statistiques/9004289">hypothèses centrales de l'Insee</a> (fécondité, espérance de vie et solde migratoire), avec la répartition par âge des migrations de 2000 à 2023.
+    Il donne {fmt.dec1(sc("reel", k2))} personne de 20 à 64 ans par personne de 65 ans ou plus en {k2}, comme la projection de l'Insee ({fmt.dec1(demFin.rapport)}). L'effet des migrations après {k1} est la partie la plus incertaine : il dépend beaucoup de l'âge des personnes qui arriveront et partiront.
   </p>
   <p>
     <strong>Pensions.</strong> Les montants de la Drees sont des moyennes pour les retraités résidant en France qui ont une pension personnelle, dans un ou plusieurs régimes. Sauf mention contraire, ils sont bruts, c'est-à-dire avant CSG et cotisation maladie.

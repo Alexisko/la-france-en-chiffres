@@ -11,6 +11,7 @@
     "data:impots": "node scripts/fetch-eurostat-impots.mjs && node scripts/fetch-impots-repartition.mjs",
     "data:dette-deficit": "node scripts/fetch-dette-deficit.mjs",
     "data:retraites": "node scripts/fetch-retraites.mjs",
+    "data:retraites-causes": "node scripts/causes-rapport-demographique.mjs",
     "data": "npm run data:population && npm run data:depenses-publiques && npm run data:impots && npm run data:dette-deficit && npm run data:retraites"
   },
   "license": "MIT",

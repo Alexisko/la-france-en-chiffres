@@ -23,10 +23,14 @@ const AGE_LEGAL = `${DIR}/age-legal.csv`;
 const DUREE = `${DIR}/duree-retraite.csv`;
 const SENSIBILITE = `${DIR}/sensibilite.csv`;
 const OCDE = `${DIR}/ocde.csv`;
+const CAUSES_SCENARIOS = `${DIR}/causes-scenarios.csv`;
+const CAUSES_PARTS = `${DIR}/causes-contributions.csv`;
 const PIB = "/data/depenses-publiques/pib.csv";
 
 export const URL_COR = "https://www.cor-retraites.fr/rapports-du-cor/rapport-annuel-cor-juin-2026-evolutions-perspectives-retraites-france";
 export const URL_DREES = "https://drees.solidarites-sante.gouv.fr/publications-communique-de-presse/panoramas-de-la-drees/261014-les-retraites-et-les-retraites-edition-2026";
+export const URL_ONU = "https://population.un.org/wpp/";
+const onu = { name: "calcul de notre part d'après l'ONU, World Population Prospects 2024, et les hypothèses centrales de l'Insee après 2023", url: URL_ONU };
 const cor = (detail) => ({ name: `Conseil d'orientation des retraites (COR), rapport annuel de juin 2026, ${detail}`, url: URL_COR });
 const drees = (detail) => ({ name: `Drees, Les retraités et les retraites, édition 2026, ${detail}`, url: URL_DREES });
 
@@ -135,6 +139,21 @@ const lignesFemmesHommes = (d, { x, y, etroit, format }) => {
   const fin = ecarter(["femmes", "hommes"].map((s) => ({ ...d.filter((r) => r.sexe === s).at(-1) })).map((r) => ({ ...r, value: r[y] })), 0);
   return Plot.text(fin, { x, y, text: (r) => `${r.sexe === "femmes" ? "Femmes" : "Hommes"}${etroit ? "\n" : " "}${format(r[y])}`, textAnchor: "start", dx: 8, fill: (r) => (r.sexe === "femmes" ? FEMMES : HOMMES), fontWeight: 600 });
 };
+
+// Causes de la baisse du nombre de 20-64 ans par personne de 65 ans ou plus (scripts/causes-rapport-demographique.mjs)
+const SCENARIOS_CAUSES = {
+  reel: ["Évolution réelle", "Réel", ACCENT],
+  vie: ["Mortalité restée à son niveau de 1970", "Mortalité de 1970", "#c98a1e"],
+  naissances: ["2,1 enfants par femme depuis 1970", "2,1 enfants", FEMMES],
+  migrations: ["Sans migrations depuis 1970", "Sans migrations", HOMMES],
+};
+const CAUSES = {
+  vie: ["Vie plus longue", "Baisse de la mortalité depuis 1970"],
+  "baby-boom": ["Baby-boom", "Générations déjà nées en 1970, qui vieillissent"],
+  naissances: ["Moins d'enfants", "Écart à 2,1 enfants par femme depuis 1970"],
+  migrations: ["Migrations", "Entrées moins sorties depuis 1970"],
+};
+const signe2 = (v) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2).replace(".", ",")}`;
 
 // Barres horizontales par pays
 function barresEurope(pc, { width, format, seuil }) {
@@ -319,6 +338,73 @@ export const charts = [
               { nom: "Cotisants", valeurs: [millions(r.cotisants_millions)] },
               { nom: "Retraités", valeurs: [millions(r.retraites_millions)] },
             ],
+        }) },
+      };
+    },
+  },
+  {
+    id: "retraites-causes-scenarios",
+    title: "Et si une seule chose avait été différente depuis 1970 ?",
+    subtitle: "Nombre de personnes de 20 à 64 ans pour une personne de 65 ans ou plus. En tirets : projections.",
+    data: CAUSES_SCENARIOS,
+    source: onu,
+    notes: "Lecture : si la mortalité à chaque âge était restée celle de 1970, le rapport serait plus élevé qu'il ne l'est. Dans chaque scénario, une seule cause change et les autres suivent leur évolution réelle. France métropolitaine, au 1er janvier : les niveaux diffèrent légèrement de ceux de l'Insee.",
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const cles = Object.keys(SCENARIOS_CAUSES);
+      const serie = (k) => rows.filter((r) => r.scenario === k);
+      const fin = ecarter(cles.map((k) => ({ k, year: serie(k).at(-1).year, value: serie(k).at(-1).rapport })), etroit ? 0.28 : 0.24);
+      const reel = serie("reel");
+      return {
+        marginLeft: 34,
+        marginRight: etroit ? 138 : 176,
+        height: 400,
+        y: { grid: true, label: null, domain: [0, 5], tickFormat: (v) => fmt.dec1(v) },
+        x: { label: null, tickFormat: fmt.year, ticks: etroit ? [1970, 2000, 2030] : undefined },
+        marks: [
+          Plot.ruleY([0], { stroke: ENCRE }),
+          ...cles.filter((k) => k !== "reel").flatMap((k) => courbe(serie(k), { y: "rapport", stroke: SCENARIOS_CAUSES[k][2], strokeWidth: 2 })),
+          ...courbe(reel, { y: "rapport", stroke: ACCENT, strokeWidth: 3 }),
+          Plot.text(fin, { x: "year", y: "ly", text: (r) => `${SCENARIOS_CAUSES[r.k][1]} ${fmt.dec1(r.value)}`, textAnchor: "start", dx: etroit ? 5 : 8, fontSize: etroit ? 12 : 13, fontWeight: 600, fill: (r) => SCENARIOS_CAUSES[r.k][2] }),
+        ],
+        bulle: { data: reel, x: "year", y: "rapport", contenu: (r) => ({
+          titre: `${r.year}${mentionProjete(r)}`,
+          lignes: cles.map((k) => ({ nom: SCENARIOS_CAUSES[k][0], couleur: SCENARIOS_CAUSES[k][2], valeurs: [serie(k).find((q) => q.year === r.year).rapport.toFixed(2).replace(".", ",")], fort: k === "reel" })),
+        }) },
+      };
+    },
+  },
+  {
+    id: "retraites-causes-parts",
+    title: "Ce qui a fait baisser le nombre d'actifs par senior",
+    subtitle: "Effet de chaque cause sur le nombre de personnes de 20 à 64 ans pour une personne de 65 ans ou plus, et part de la baisse totale.",
+    data: CAUSES_PARTS,
+    source: onu,
+    notes: "Une barre vers la droite indique une cause qui fait baisser le rapport ; ces parts dépassent 100 % au total, car les migrations jouent en sens inverse. Les causes agissent ensemble : l'effet affiché est la moyenne obtenue en les introduisant dans tous les ordres possibles. « Baby-boom » mesure le vieillissement de la population déjà née en 1970 : ce qui se serait passé avec la mortalité de 1970, 2,1 enfants par femme et aucune migration.",
+    controls: [{ key: "fin", options: (rows) => [...new Set(rows.map((r) => r.fin))].map((f) => [f, f > 2030 ? `1970-${f} (projection)` : `1970-${f}`]) }],
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const d = rows.filter((r) => r.fin === state.fin).map((r) => ({ ...r, nom: CAUSES[r.cause][0], baisse: -r.contribution }));
+      const total = d.reduce((s, r) => s + r.contribution, 0);
+      const part = (r) => `${fmt.int(Math.abs((100 * r.contribution) / total))} %`;
+      const texte = (r) => `${signe2(r.contribution)}${r.contribution < 0 ? ` (${part(r)})` : ""}`;
+      return {
+        marginLeft: 124,
+        marginRight: etroit ? 92 : 110,
+        marginTop: 6,
+        marginBottom: 6,
+        height: 190,
+        x: { axis: null, domain: [-0.1, Math.max(...rows.map((r) => -r.contribution))] },
+        y: { label: null, domain: d.map((r) => r.nom), padding: 0.3 },
+        marks: [
+          Plot.barX(d, { y: "nom", x: "baisse", fill: ACCENT }),
+          Plot.ruleX([0], { stroke: ENCRE }),
+          Plot.text(d, { y: "nom", x: (r) => Math.max(0, r.baisse), text: texte, textAnchor: "start", dx: 6 }),
+        ],
+        bulle: { data: d, x: "baisse", y: "nom", pointeur: "y", contenu: (r) => ({
+          titre: r.nom,
+          lignes: [{ nom: CAUSES[r.cause][1], valeurs: [signe2(r.contribution)] }],
+          total: { nom: `Baisse totale de ${r.debut} à ${r.fin}`, valeurs: [signe2(total)] },
         }) },
       };
     },
