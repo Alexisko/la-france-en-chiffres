@@ -21,6 +21,15 @@ const SOCIAL = `${DIR}/logement-social.csv`;
 const AIDES = `${DIR}/aides.csv`;
 const CONDITIONS = `${DIR}/conditions.csv`;
 const MULTI = `${DIR}/multiproprietaires.csv`;
+const REPERES = `${DIR}/reperes.csv`;
+const EFFORT_COMMUNES = `${DIR}/taux-effort-communes.csv`;
+const EFFORT_PARIS = `${DIR}/taux-effort-paris.csv`;
+const PRIX_LIEUX = `${DIR}/prix-lieux.csv`;
+const REVENU_REGIONS = `${DIR}/revenu-regions.csv`;
+const LOYERS_VILLES = `${DIR}/loyers-villes.csv`;
+const LOYERS_AGGLOS = `${DIR}/loyers-agglos.csv`;
+const CONSTRUCTION = `${DIR}/construction-types.csv`;
+const CONCENTRATION = `${DIR}/concentration.csv`;
 const SANS_DOMICILE = `${DIR}/sans-domicile.csv`;
 
 export const URL_PARC = "https://www.insee.fr/fr/statistiques/9055697";
@@ -34,6 +43,14 @@ export const URL_COMPTE = "https://www.statistiques.developpement-durable.gouv.f
 export const URL_USH = "https://www.union-habitat.org/centre-de-ressources/economie-financement/la-demande-et-les-attributions-de-logement-social-fin-0";
 export const URL_DVF = "https://www.data.gouv.fr/datasets/statistiques-dvf";
 export const URL_TRESOR = "https://www.tresor.economie.gouv.fr/Articles/572b5c4f-81c1-4879-ba96-50962e878252/files/7b57ca30-411c-4af3-8785-01924c8ef73d";
+export const URL_EFFORT_PARIS = "https://www.insee.fr/fr/statistiques/8985288";
+export const URL_PRIX_LIEUX = "https://www.insee.fr/fr/statistiques/9149846";
+export const URL_LOYERS_VILLES = "https://www.data.gouv.fr/datasets/carte-des-loyers-indicateurs-de-loyers-dannonce-par-commune-en-2025";
+export const URL_LOYERS_AGGLOS = "https://www.data.gouv.fr/datasets/56fd90e8c751df174ac485cb";
+export const URL_SITADEL = "https://www.data.gouv.fr/datasets/689c42f628fdf2cb0222b772/";
+export const URL_CONCENTRATION = "https://www.insee.fr/fr/statistiques/5432517";
+export const URL_NIVEAU_DE_VIE = "https://www.insee.fr/fr/statistiques/8216285";
+export const URL_ENCADREMENT = "https://www.anil.org/aj-experimentation-encadrement-niveau-loyers-zones-tendues/";
 export const urlEurostat = (d) => `https://ec.europa.eu/eurostat/databrowser/view/${d}/default/table`;
 
 const ACCENT = "var(--accent)";
@@ -44,8 +61,10 @@ const OCRE = "#c98a1e";
 const VIOLET = "#7c6fd0";
 const TIRETS = "5 4";
 
+const BRUN = "#8a6a4a";
 const pc1 = (v) => `${fmt.dec1(v)} %`;
 const euros = (v) => `${fmt.int(v)} €`;
+const euros1 = (v) => `${fmt.dec1(v)} €`;
 const milliers = (v) => fmt.int(1000 * Math.round(v / 1000));
 const graduationPct = (v) => `${v} %`;
 
@@ -64,7 +83,7 @@ function barres(d, { valeur, format, etroit, marge = [120, 180], max, mis = () =
     x: { axis: null, domain: [0, max ?? Math.max(...d.map((r) => r[valeur]))] },
     y: { label: null, domain: d.map((r) => r.nom), padding: 0.25 },
     marks: [
-      Plot.barX(d, { y: "nom", x: valeur, fill: (r) => (mis(r) ? "var(--ink-2)" : neutre) }),
+      Plot.barX(d, { y: "nom", x: valeur, fill: (r) => (mis(r) ? "var(--ink-2)" : typeof neutre === "function" ? neutre(r) : neutre) }),
       Plot.ruleX([0], { stroke: ENCRE }),
       Plot.text(d, { y: "nom", x: valeur, text: (r) => format(r[valeur]), textAnchor: "start", dx: 5, fontWeight: (r) => (mis(r) ? 600 : 400) }),
     ],
@@ -128,7 +147,53 @@ export function prixRevenu(rows) {
     prixRevenu: (100 * (r.prix / r.revenu)) / (b.prix / b.revenu),
     loyersRevenu: (100 * (r.loyers / r.revenu)) / (b.loyers / b.revenu),
     prixReel: (100 * (r.prix / r.ipc)) / (b.prix / b.ipc),
+    loyersReel: (100 * (r.loyers / r.ipc)) / (b.loyers / b.ipc),
   }));
+}
+
+// Prix de vente rapporté au revenu disponible par habitant de la région, base 100 en 2000 (Paris : revenu de l'Île-de-France)
+export const LIEUX_REVENU = {
+  france: ["France", "FR", ACCENT], paris: ["Paris (appartements)", "FR10", OCRE], FR10: ["Île-de-France", "FR10", VIOLET],
+  FRL0: ["Provence-Alpes-Côte d'Azur", "FRL0", VERT], FRK2: ["Rhône-Alpes", "FRK2", BRUN],
+};
+export function prixRevenuLieux(prix, revenus) {
+  const revenu = new Map(revenus.map((r) => [`${r.geo}${r.year}`, r.value]));
+  return Object.entries(LIEUX_REVENU).flatMap(([zone, [nom, geo]]) => {
+    const l = prix.filter((r) => r.zone === zone && revenu.has(geo + r.year)).map((r) => ({ zone, nom, year: r.year, brut: r.indice / revenu.get(geo + r.year) }));
+    const base = l.find((r) => r.year === 2000).brut;
+    return l.map((r) => ({ ...r, v: (100 * r.brut) / base }));
+  });
+}
+
+// Prix des appartements anciens selon le lieu, base 100 en 2000, inflation comprise (`v`) ou déduite (`reel`)
+export const LIEUX_PRIX = {
+  "france-appartements": ["France", ACCENT], paris: ["Paris", OCRE], "petite-couronne": ["Petite couronne", VIOLET], lyon: ["Lyon", VERT], marseille: ["Marseille", BRUN], "province-appartements": ["Province", "var(--ink-2)"],
+};
+export function prixAppartements(prix, series) {
+  const ipc = new Map(series.map((r) => [r.year, r.ipc]));
+  return Object.entries(LIEUX_PRIX).flatMap(([zone, [nom]]) => {
+    const l = prix.filter((r) => r.zone === zone && r.year >= 2000);
+    const b = l.find((r) => r.year === 2000);
+    return l.map((r) => ({ zone, nom, year: r.year, v: (100 * r.indice) / b.indice, reel: (100 * r.indice * ipc.get(2000)) / b.indice / ipc.get(r.year) }));
+  });
+}
+
+// Encadrement du niveau des loyers : date d'entrée en vigueur dans la ville centre (Anil)
+export const ENCADREMENT = { Paris: "juillet 2019", Lille: "mars 2020", Lyon: "novembre 2021", Montpellier: "juillet 2022", Bordeaux: "juillet 2022" };
+// Loyer médian des agglomérations, base 100 en 2019, pour tous les locataires (`median`) ou les nouveaux (`median_recents`)
+export function loyersIndice(rows, k) {
+  return rows.filter((r) => r[k] && r.year >= 2015).map((r) => ({ ...r, nom: r.agglomeration, encadre: r.agglomeration in ENCADREMENT, v: (100 * r[k]) / rows.find((q) => q.agglomeration === r.agglomeration && q.year === 2019)[k] }));
+}
+
+// Prix d'achat au mètre carré divisé par une année de loyer, dans les grandes villes
+export const anneesDeLoyer = (prix, loyers) => villes(prix).map((r) => { const l = loyers.find((q) => q.nom === r.nom); return { ...r, loyer: l.loyer, annonces: l.annonces, annees: r.appartement / (12 * l.loyer) }; });
+
+// Ménages, logements possédés et logements loués selon le nombre de logements du ménage, 5 et plus regroupés. Un logement possédé
+// par plusieurs ménages compte dans chaque groupe : les parts des logements sont ramenées à un total de 100
+export function partsParGroupe(rows) {
+  const G = [["Aucun logement", ["0"]], ["1 logement", ["1"]], ["2 logements", ["2"]], ["3 ou 4 logements", ["3-4"]], ["5 logements ou plus", ["5-9", "10-19", "20-plus"]]];
+  const somme = (k, c) => rows.filter((r) => !c || c.includes(String(r.logements))).reduce((s, r) => s + r[k], 0);
+  return G.map(([nom, c]) => ({ nom, ...Object.fromEntries(["menages", "parc", "loues"].map((k) => [k, (100 * somme(k, c)) / somme(k)])) }));
 }
 
 // Taux et durée moyens des crédits par année, et mensualité d'un même logement rapportée au revenu moyen (base 100 la première année) :
@@ -162,6 +227,17 @@ const GROUPES_EFFORT = {
   q1: ["Quart le plus modeste", "Quart le plus\nmodeste"], q2: ["Deuxième quart", "Deuxième\nquart"], q3: ["Troisième quart", "Troisième\nquart"], q4: ["Quart le plus aisé", "Quart le\nplus aisé"], ensemble: ["Ensemble", "Ensemble"],
   prive: ["Locataires du privé", "Locataires\ndu privé"], social: ["Locataires du social", "Locataires\ndu social"], accedant: ["Propriétaires avec emprunt", "Propr. avec\nemprunt"], "non-accedant": ["Propriétaires sans emprunt", "Propr. sans\nemprunt"],
 };
+const COMMUNES = {
+  "grands-centres": ["Grandes villes", "Grandes\nvilles"], "centres-intermediaires": ["Villes moyennes", "Villes\nmoyennes"], "petites-villes": ["Petites villes", "Petites\nvilles"],
+  ceintures: ["Périphérie des villes", "Périphérie\ndes villes"], bourgs: ["Bourgs ruraux", "Bourgs\nruraux"], rural: ["Campagne peu dense", "Campagne\npeu dense"],
+};
+const MENAGES_PARIS = { "femme-seule": "Femme seule", "homme-seul": "Homme seul", monoparentale: "Famille monoparentale", couple: "Couple sans enfant", "couple-enfants": "Couple avec enfants", ensemble: "Ensemble" };
+export const TYPES_CONSTRUITS = {
+  maison: ["Maisons individuelles", ACCENT],
+  "maison-groupee": ["Maisons groupées (lotissements)", VERT],
+  immeuble: ["Appartements en immeuble", OCRE],
+  residence: ["Résidences (étudiants, seniors…)", VIOLET],
+};
 const POSTES = { loyers: "Loyer", emprunts: "Remboursement d'emprunt", energie: "Énergie", charges: "Charges et eau", taxe_fonciere: "Taxe foncière", taxe_habitation: "Taxe d'habitation" };
 export const TYPES_AIDES = {
   prestations: ["Aides versées aux ménages (APL…)", ACCENT],
@@ -175,14 +251,39 @@ const NOMS_UE = { ...PAYS, EU27_2020: "UE (27)" };
 const europe = (rows, k) => rows.filter((r) => r.indicateur === k).map((r) => ({ ...r, pays: PAYS[r.geo] ?? r.geo }));
 const DEFAUTS = { cher: "Trop cher", chaud: "Trop chaud l'été", froid: "Difficile ou coûteux à chauffer", bruyant: "Trop bruyant", sombre: "Trop sombre" };
 
+// Une courbe par lieu, base 100 en 2000, la France en gras
+function courbesLieux(d, { cle, noms, domain, width, courts = {} }) {
+  const etroit = width < 600;
+  const court = (nom) => (etroit ? courts[nom] ?? nom : nom);
+  const annees = [...new Set(d.map((r) => r.year))].sort((a, b) => a - b).map((year) => {
+    const l = d.filter((r) => r.year === year);
+    return { year, l, v: l.find((r) => r.nom === "France")[cle] };
+  });
+  const fin = annees.at(-1);
+  return {
+    marginLeft: 40, marginRight: etroit ? 142 : 214, height: 400,
+    y: { grid: true, label: null, domain, ticks: 5 },
+    x: { label: null, tickFormat: fmt.year, ticks: etroit ? 3 : undefined },
+    marks: [
+      Plot.ruleY([100], { stroke: "var(--ink-2)", strokeDasharray: "3 3" }),
+      ...[...noms].reverse().map((s) => Plot.lineY(d.filter((r) => r.nom === s.nom), { x: "year", y: cle, stroke: s.couleur, strokeWidth: s.nom === "France" ? 3.5 : 2 })),
+      etiquettes(noms.map((s) => ({ year: fin.year, value: fin.l.find((r) => r.nom === s.nom)[cle], nom: court(s.nom), couleur: s.couleur })), { etroit: false, format: fmt.int, ecart: (domain[1] - domain[0]) * 0.05 }),
+    ],
+    bulle: { data: annees, x: "year", y: "v", contenu: (r) => ({
+      titre: `${r.year}, base 100 en 2000`,
+      lignes: noms.map((s) => ({ ...s, q: r.l.find((q) => q.nom === s.nom) })).filter((s) => s.q).sort((a, b) => b.q[cle] - a.q[cle]).map((s) => ({ nom: s.nom, couleur: s.couleur, valeurs: [fmt.int(s.q[cle])], fort: s.nom === "France" })),
+    }) },
+  };
+}
+
 export const charts = [
   {
     id: "logement-parc",
-    title: "Le nombre de logements et la population",
+    title: "Logements, ménages et population",
     subtitle: "Évolution depuis 1982, ou nombre de logements en millions selon leur usage.",
     data: PARC,
     source: { name: "Insee et ministère chargé du logement (SDES), parc de logements au 1er janvier 2026", url: URL_PARC },
-    notes: "France hors Mayotte, au 1er janvier. Résidence principale : logement occupé la plus grande partie de l'année. Les résidences secondaires comprennent les logements occasionnels. Valeurs provisoires à partir de 2024.",
+    notes: "France hors Mayotte, au 1er janvier. Résidence principale : logement occupé la plus grande partie de l'année. Un ménage est l'ensemble des occupants d'une résidence principale : il y a donc autant de ménages que de résidences principales. Les résidences secondaires comprennent les logements occasionnels. Valeurs provisoires à partir de 2024.",
     controls: [{ key: "vue", options: [["evolution", "Évolution"], ["usage", "Selon l'usage"]] }],
     plot: (rows, state, width = 800) => {
       const etroit = width < 600;
@@ -213,15 +314,15 @@ export const charts = [
           }) },
         };
       }
-      const S = [["indice_ensemble", "Logements", ACCENT], ["indice_population", "Population", VERT]];
-      const f = (r) => rows.at(-1)[r[0]] - 100;
+      const S = [["indice_ensemble", "Logements", ACCENT], ["indice_principales", "Ménages", OCRE], ["indice_population", "Population", VERT]];
+      const fins = S.map(([k, nom, couleur]) => ({ year: rows.at(-1).year, value: rows.at(-1)[k], nom, couleur }));
       return {
-        marginLeft: 54, marginRight: etroit ? 92 : 140,
+        marginLeft: 54, marginTop: 34, marginRight: etroit ? 98 : 140,
         y: { grid: true, label: null, domain: [100, 165], ticks: [100, 120, 140, 160], tickFormat: (v) => (v === 100 ? "1982" : `+${v - 100} %`) },
         x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined },
         marks: [
-          ...S.map(([k, , c]) => Plot.lineY(rows, { x: "year", y: k, stroke: c, strokeWidth: 2.5 })),
-          ...S.map((s) => Plot.text(rows.slice(-1), { x: "year", y: s[0], text: () => `${s[1]}${etroit ? "\n" : " "}+${fmt.int(f(s))} %`, textAnchor: "start", dx: 8, fill: s[2], fontWeight: 600 })),
+          ...S.map(([k, , c]) => Plot.lineY(rows, { x: "year", y: k, stroke: c, strokeWidth: 2.5, strokeDasharray: k === "indice_principales" ? TIRETS : null })),
+          etiquettes(fins, { etroit, format: (v) => `+${fmt.int(v - 100)} %`, ecart: etroit ? 8 : 4.5 }),
         ],
         bulle: { data: rows, x: "year", y: "indice_ensemble", contenu: (r) => ({
           titre: `${r.year}, évolution depuis 1982`,
@@ -327,12 +428,20 @@ export const charts = [
     id: "logement-effort",
     title: "La part du revenu consacrée au logement",
     subtitle: "Taux d'effort net : dépenses pour la résidence principale, après aides au logement, rapportées au revenu.",
-    data: EFFORT,
+    data: [EFFORT, EFFORT_COMMUNES],
     source: { name: "Insee, enquêtes Logement 2013 et 2023-2024 (Insee Première n° 2128)", url: URL_EFFORT },
-    notes: "Les ménages sont classés en quatre groupes de même taille selon leur revenu par unité de consommation. Dépenses : loyer ou remboursement d'emprunt, charges, eau, énergie et taxes. Le remboursement du capital est compté, alors qu'il constitue aussi une épargne. Hors étudiants, France hors Mayotte.",
-    controls: [{ key: "dimension", options: [["revenu", "Selon le revenu"], ["statut", "Selon le statut"], ["statut-modestes", "Quart le plus modeste"]] }],
-    plot: (rows, state, width = 800) => {
+    notes: "Les ménages sont classés en quatre groupes de même taille selon leur revenu par unité de consommation. Le revenu est compté avant impôts directs, prestations sociales comprises mais hors aides au logement. Dépenses : loyer ou remboursement d'emprunt, charges, eau, énergie et taxes. Le remboursement du capital est compté, alors qu'il constitue aussi une épargne. Hors étudiants, France hors Mayotte.",
+    controls: [{ key: "dimension", options: [["revenu", "Selon le revenu"], ["statut", "Selon le statut"], ["statut-modestes", "Quart le plus modeste"], ["commune", "Selon la commune"]] }],
+    plot: ([rows, communes], state, width = 800) => {
       const etroit = width < 600;
+      if (state.dimension === "commune") {
+        const S = [{ cle: "ensemble", nom: "Tous les ménages, 2024", couleur: MUTED }, { cle: "prive", nom: "Locataires du privé, 2024", couleur: ACCENT }];
+        const T = { ...Object.fromEntries(S.map((s) => [s.cle, s.nom.replace(", 2024", "")])), social: "Locataires du social", accedants: "Propriétaires avec emprunt", non_accedants: "Propriétaires sans emprunt" };
+        return barresGroupees(Object.entries(COMMUNES).map(([k, n]) => { const r = communes.find((q) => q.commune === k); return { ...r, nom: n[etroit ? 1 : 0], long: n[0], valeurs: Object.fromEntries(S.map((s) => [s.nom, r[s.cle]])) }; }), {
+          series: S, etroit, format: pc1, max: 50,
+          bulle: (r) => ({ titre: r.long, lignes: ["prive", "social", "accedants", "non_accedants"].map((k) => ({ nom: T[k], valeurs: [pc1(r[k])] })), total: { nom: T.ensemble, valeurs: [pc1(r.ensemble)] } }),
+        });
+      }
       const r = rows.filter((q) => q.dimension === state.dimension);
       const annees = [...new Set(r.map((q) => q.year))].sort();
       const [a, b] = [annees[0], annees.at(-1)];
@@ -355,6 +464,25 @@ export const charts = [
             total: { nom: "Taux d'effort net", valeurs: [pc1(q.avant.net), pc1(q.apres.net)] },
           };
         },
+      });
+    },
+  },
+  {
+    id: "logement-effort-paris",
+    title: "À Paris, le loyer pèse surtout sur les personnes seules",
+    subtitle: "Taux d'effort net médian des locataires du privé à Paris, en 2022.",
+    data: EFFORT_PARIS,
+    source: { name: "Insee Analyses Île-de-France n° 220", url: URL_EFFORT_PARIS },
+    notes: "Locations vides. Loyer hors charges, aides au logement déduites, rapporté au revenu disponible hors aides, donc après impôts. Médiane : la moitié des ménages consacre une part plus grande à son loyer. La définition diffère de celle du graphique précédent : les deux ne se comparent pas directement.",
+    plot: (rows, state, width = 800) => {
+      const d = rows.filter((r) => MENAGES_PARIS[r.menage]).map((r) => ({ ...r, nom: MENAGES_PARIS[r.menage] }));
+      return barres(d, {
+        valeur: "effort_net", format: pc1, etroit: width < 600, marge: [158, 170], max: 45, mis: (r) => r.menage === "ensemble",
+        bulle: (r) => ({ titre: r.nom, lignes: [
+          { nom: "Revenu médian par mois", valeurs: [euros(r.revenu)] }, { nom: "Loyer médian hors charges", valeurs: [euros(r.loyer)] },
+          { nom: "Taux d'effort sans les aides", valeurs: [pc1(r.effort_brut)] }, { nom: "Taux d'effort, aides déduites", valeurs: [pc1(r.effort_net)], fort: true },
+          { nom: "Part des locataires", valeurs: [pc1(r.part_menages)] },
+        ] }),
       });
     },
   },
@@ -387,16 +515,16 @@ export const charts = [
   {
     id: "logement-prix-revenu",
     title: "Les prix ont décroché des revenus, pas les loyers",
-    subtitle: "Prix de vente et loyers rapportés au revenu moyen des ménages, base 100 en 2000.",
+    subtitle: "Prix de vente et loyers rapportés au revenu moyen des ménages, ou à l'ensemble des prix, base 100 en 2000.",
     data: SERIES,
     source: { name: "Calcul d'après les séries longues de l'Inspection générale de l'environnement et du développement durable (IGEDD), établies à partir de l'Insee", url: URL_IGEDD },
-    notes: "Indice de prix ou de loyer, à qualité constante, divisé par le revenu disponible moyen par ménage. Un indice de 150 signifie qu'un même logement coûte 50 % de plus, en années de revenu, qu'en 2000. Les loyers sont ceux de tous les locataires, pas ceux des nouveaux baux, souvent plus élevés. La vue « inflation déduite » compare les prix de vente aux prix à la consommation.",
+    notes: "Indice de prix ou de loyer, à qualité constante, divisé par le revenu disponible moyen par ménage. Un indice de 150 signifie qu'un même logement coûte 50 % de plus, en années de revenu, qu'en 2000. Les loyers sont ceux de tous les locataires, pas ceux des nouveaux baux, souvent plus élevés. La vue « inflation déduite » compare les prix de vente et les loyers aux prix à la consommation.",
     controls: [{ key: "vue", options: [["revenu", "Par rapport au revenu"], ["reel", "Inflation déduite"]] }],
     plot: (rows, state, width = 800) => {
       const etroit = width < 600;
       const d = prixRevenu(rows);
       const fin = d.at(-1);
-      const S = state.vue === "reel" ? [["prixReel", "Prix de vente", ACCENT]] : [["prixRevenu", "Prix de vente", ACCENT], ["loyersRevenu", "Loyers", OCRE]];
+      const S = state.vue === "reel" ? [["prixReel", "Prix de vente", ACCENT], ["loyersReel", "Loyers", OCRE]] : [["prixRevenu", "Prix de vente", ACCENT], ["loyersRevenu", "Loyers", OCRE]];
       const fins = S.map(([k, nom, couleur]) => ({ year: fin.year, value: fin[k], nom, couleur }));
       const creux = S.map(([k]) => k)[0];
       const pic = d.reduce((a, b) => (b[creux] > a[creux] ? b : a));
@@ -418,10 +546,20 @@ export const charts = [
             { nom: "Prix rapportés au revenu", couleur: state.vue === "reel" ? undefined : ACCENT, valeurs: [fmt.int(r.prixRevenu)] },
             { nom: "Loyers rapportés au revenu", couleur: state.vue === "reel" ? undefined : OCRE, valeurs: [fmt.int(r.loyersRevenu)] },
             { nom: "Prix, inflation déduite", couleur: state.vue === "reel" ? ACCENT : undefined, valeurs: [fmt.int(r.prixReel)] },
+            { nom: "Loyers, inflation déduite", couleur: state.vue === "reel" ? OCRE : undefined, valeurs: [fmt.int(r.loyersReel)] },
           ],
         }) },
       };
     },
+  },
+  {
+    id: "logement-prix-revenu-lieux",
+    title: "Un décrochage plus fort à Paris",
+    subtitle: "Prix de vente rapporté au revenu par habitant de la région, base 100 en 2000.",
+    data: [PRIX_LIEUX, REVENU_REGIONS],
+    source: { name: "Calcul d'après l'Insee et les notaires (indices des prix des logements anciens) et Eurostat (revenu des ménages par région, nama_10r_2hhinc)", url: URL_PRIX_LIEUX },
+    notes: "Appartements et maisons, sauf à Paris où ce sont les appartements, rapportés au revenu de l'Île-de-France. Le revenu est ici mesuré par habitant, faute de donnée par ménage : la hausse est un peu plus faible que dans le graphique précédent. Régions pour lesquelles les deux séries existent depuis 2000. Revenus provisoires pour 2022 et 2023.",
+    plot: ([prix, revenus], state, width = 800) => courbesLieux(prixRevenuLieux(prix, revenus), { cle: "v", noms: Object.values(LIEUX_REVENU).map(([nom, , couleur]) => ({ nom, couleur })), domain: [80, 260], width, courts: { "Provence-Alpes-Côte d'Azur": "PACA", "Paris (appartements)": "Paris" } }),
   },
   {
     id: "logement-credit",
@@ -517,16 +655,113 @@ export const charts = [
     },
   },
   {
-    id: "logement-construction",
-    title: "Construction et ventes de logements",
-    subtitle: "Nombre de logements mis en chantier chaque année, ou de logements anciens vendus, en milliers.",
-    data: SERIES,
-    source: { name: "Ministère chargé du logement (SDES, Sitadel) pour la construction, IGEDD d'après les droits de mutation pour les ventes", url: URL_IGEDD },
-    notes: "Construction : France métropolitaine, hors logements en résidence (étudiants, seniors) avant 2000. Ventes : logements anciens, France entière. Pas de donnée de ventes avant 1967 ni en 1968-1969.",
-    controls: [{ key: "vue", options: [["commences", "Mises en chantier"], ["ventes_ancien", "Ventes dans l'ancien"]] }],
+    id: "logement-prix-evolution",
+    title: "Vingt-cinq ans de prix selon le lieu",
+    subtitle: "Prix de vente des appartements anciens, base 100 en 2000.",
+    data: [PRIX_LIEUX, SERIES],
+    source: { name: "Insee et notaires, indices des prix des logements anciens ; Insee pour les prix à la consommation (séries IGEDD)", url: URL_PRIX_LIEUX },
+    notes: "Moyenne annuelle, à qualité constante. Petite couronne : Hauts-de-Seine, Seine-Saint-Denis et Val-de-Marne. Province : France métropolitaine hors Île-de-France. L'Insee ne publie pas d'indice pour les autres grandes villes. Donnée incomplète pour Marseille en 2020.",
+    controls: [{ key: "vue", options: [["reel", "Inflation déduite"], ["v", "Prix courants"]] }],
+    plot: ([prix, series], state, width = 800) => courbesLieux(prixAppartements(prix, series), { cle: state.vue, noms: Object.values(LIEUX_PRIX).map(([nom, couleur]) => ({ nom, couleur })), domain: state.vue === "v" ? [80, 460] : [80, 340], width }),
+  },
+  {
+    id: "logement-loyers-villes",
+    title: "Acheter ou louer : un rapport très différent selon la ville",
+    subtitle: "Prix d'achat d'un appartement divisé par une année de loyer, ou loyer mensuel au mètre carré.",
+    data: [PRIX_M2, LOYERS_VILLES],
+    source: { name: "Calcul d'après la carte des loyers 2025 (Anil et ministère chargé du logement, annonces de Leboncoin et SeLoger) et les statistiques DVF pour les prix d'achat", url: URL_LOYERS_VILLES },
+    notes: "Loyer estimé à partir des annonces, charges comprises, pour un appartement type non meublé : il est plus élevé que le loyer moyen payé par les locataires en place. À Paris, Lyon et Marseille, moyenne des arrondissements pondérée par le nombre d'annonces. Prix d'achat : médiane des ventes des cinq dernières années, hors frais de notaire.",
+    controls: [{ key: "vue", options: [["annees", "Années de loyer pour acheter"], ["loyer", "Loyer au m²"]] }],
+    plot: ([prix, loyers], state, width = 800) => {
+      const k = state.vue, format = k === "annees" ? (v) => `${fmt.int(v)} ans` : euros1;
+      return barres(anneesDeLoyer(prix, loyers).sort((a, b) => b[k] - a[k]), {
+        valeur: k, format, etroit: width < 600, marge: [110, 130], hauteur: 24, droite: 72,
+        bulle: (r) => ({ titre: r.nom, lignes: [
+          { nom: "Loyer mensuel au m²", valeurs: [euros1(r.loyer)], fort: k === "loyer" }, { nom: "Prix d'achat au m²", valeurs: [euros(r.appartement)] },
+          { nom: "Années de loyer pour acheter", valeurs: [fmt.dec1(r.annees)], fort: k === "annees" },
+        ] }),
+      });
+    },
+  },
+  {
+    id: "logement-loyers-encadrement",
+    title: "Avec ou sans encadrement, des loyers qui évoluent de façon proche",
+    subtitle: "Loyer médian au mètre carré dans le privé, hors charges : base 100 en 2019, ou en euros.",
+    data: LOYERS_AGGLOS,
+    source: { name: "Observatoires locaux des loyers (Anil, Olap), résultats par agglomération", url: URL_LOYERS_AGGLOS },
+    notes: "Agglomérations entières, alors que l'encadrement s'applique seulement dans la ville centre et parfois quelques communes voisines ; pour Paris, la ville seule. Nouveaux locataires : installés depuis moins d'un an. Les logements suivis changent en partie chaque année. Dernière année : 2024 à Lyon, Lille et Nice, 2025 ailleurs. Pas de résultat pour Paris en 2017 ni pour Aix-Marseille en 2024.",
+    controls: [{ key: "vue", options: [["median_recents", "Nouveaux locataires"], ["median", "Tous les locataires"], ["niveau", "Loyer en euros"]] }],
     plot: (rows, state, width = 800) => {
       const etroit = width < 600;
+      const couleur = (r) => (r.encadre ? ACCENT : MUTED);
+      const color = { domain: ["Loyers encadrés dans la ville centre", "Pas d'encadrement"], range: [ACCENT, MUTED], legend: true };
+      const noms = [...new Set(rows.map((r) => r.agglomeration))];
+      if (state.vue === "niveau") {
+        const d = noms.map((nom) => rows.filter((r) => r.agglomeration === nom).at(-1)).map((r) => ({ ...r, nom: r.agglomeration, encadre: r.agglomeration in ENCADREMENT })).sort((a, b) => b.median - a.median);
+        return { color, ...barres(d, {
+          valeur: "median", format: euros1, etroit, marge: [110, 130], hauteur: 28, neutre: couleur,
+          bulle: (r) => ({ titre: `${r.nom}, ${r.year}`, lignes: [
+            { nom: "Tous les locataires", valeurs: [euros1(r.median)], fort: true }, { nom: "Nouveaux locataires", valeurs: [euros1(r.median_recents)] },
+            ...(r.encadre ? [{ nom: "Encadrement depuis", valeurs: [ENCADREMENT[r.nom]] }] : []),
+          ] }),
+        }) };
+      }
+      const d = loyersIndice(rows, state.vue);
+      const fins = noms.map((nom) => d.filter((r) => r.nom === nom).at(-1));
+      const annees = [...new Set(d.map((r) => r.year))].sort((a, b) => a - b);
+      const lignes = (c) => d.filter((r) => r.encadre === c);
+      return {
+        color, marginLeft: 40, marginTop: 40, marginRight: etroit ? 136 : 146, height: 450,
+        y: { grid: true, label: null, domain: [88, 120], ticks: [90, 95, 100, 105, 110, 115, 120] },
+        x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : annees },
+        marks: [
+          Plot.ruleY([100], { stroke: "var(--ink-2)", strokeDasharray: "3 3" }),
+          ...[false, true].map((c) => Plot.lineY(lignes(c), { x: "year", y: "v", z: "nom", stroke: couleur({ encadre: c }), strokeWidth: 2 })),
+          Plot.dot(fins, { x: "year", y: "v", fill: couleur, r: 3 }),
+          etiquettes(fins.map((r) => ({ year: annees.at(-1), value: r.v, nom: r.nom, couleur: r.encadre ? ACCENT : "var(--ink-2)" })), { etroit: false, format: (v) => `+${fmt.int(v - 100)} %`, ecart: 1.5 }),
+        ],
+        bulle: { data: annees.map((year) => ({ year, v: 100 })), x: "year", y: "v", point: false, contenu: (r) => ({
+          titre: `${r.year}, base 100 en 2019`,
+          lignes: d.filter((q) => q.year === r.year).sort((a, b) => b.v - a.v).map((q) => ({ nom: q.nom, couleur: couleur(q), valeurs: [fmt.dec1(q.v)] })),
+        }) },
+      };
+    },
+  },
+  {
+    id: "logement-construction",
+    title: "Construction et ventes de logements",
+    subtitle: "Logements mis en chantier chaque année, en milliers ou en millions de mètres carrés, et ventes de logements anciens, en milliers.",
+    data: [SERIES, CONSTRUCTION],
+    source: { name: "Ministère chargé du logement (SDES, Sitadel) pour la construction, IGEDD d'après les droits de mutation pour les ventes", url: URL_SITADEL },
+    notes: "Série longue : France métropolitaine, hors logements en résidence avant 2000. Vues par type et en surface : outre-mer compris, d'où un total un peu plus élevé. Maisons groupées : plusieurs maisons construites avec un seul permis, le plus souvent par un promoteur. Surface de plancher. Ventes : logements anciens, France entière. Pas de donnée de ventes avant 1967 ni en 1968-1969.",
+    controls: [{ key: "vue", options: [["commences", "Mises en chantier"], ["logements", "Selon le type"], ["surface", "En surface"], ["ventes_ancien", "Ventes dans l'ancien"]] }],
+    plot: ([rows, types], state, width = 800) => {
+      const etroit = width < 600;
       const k = state.vue;
+      if (k === "logements" || k === "surface") {
+        const S = Object.entries(TYPES_CONSTRUITS), unite = k === "surface" ? 1e6 : 1000;
+        const d = [...new Set(types.map((r) => r.year))].map((year) => ({ year, ...Object.fromEntries(types.filter((r) => r.year === year).map((r) => [r.type, r])) }));
+        const parts = d.flatMap((r) => { let y = 0; return S.map(([t, [nom]]) => ({ year: r.year, nom, y1: y, y2: (y += r[t][k] / unite) })); });
+        const totaux = d.map((r) => ({ ...r, v: r.ensemble[k] / unite }));
+        const reperes = [totaux.reduce((a, b) => (b.v > a.v ? b : a)), totaux.at(-1)];
+        return {
+          marginLeft: 44, marginRight: 16, marginTop: 30, height: 420,
+          y: { grid: true, label: null, domain: [0, k === "surface" ? 50 : 500], ticks: 5, tickFormat: fmt.int },
+          x: { label: null, tickFormat: fmt.year, ticks: etroit ? 4 : undefined, domain: [d[0].year - 0.6, d.at(-1).year + 0.6] },
+          color: { domain: S.map(([, s]) => s[0]), range: S.map(([, s]) => s[1]), legend: true },
+          marks: [
+            Plot.rect(parts, { x1: (r) => r.year - 0.4, x2: (r) => r.year + 0.4, y1: "y1", y2: "y2", fill: "nom" }),
+            Plot.ruleY([0], { stroke: ENCRE }),
+            Plot.text(reperes, { x: "year", y: "v", text: (r) => fmt.int(r.v), dy: -10, fontWeight: 700 }),
+          ],
+          bulle: { data: totaux, x: "year", y: "v", point: false, contenu: (r) => ({
+            titre: r.year,
+            colonnes: ["Logements", "Millions de m²"],
+            lignes: S.map(([t, [nom, couleur]]) => ({ nom, couleur, valeurs: [fmt.int(r[t].logements), fmt.dec1(r[t].surface / 1e6)] })),
+            total: { nom: "Ensemble", valeurs: [fmt.int(r.ensemble.logements), fmt.dec1(r.ensemble.surface / 1e6)] },
+          }) },
+        };
+      }
       const d = rows.filter((r) => r[k] != null).map((r) => ({ ...r, v: r[k] / 1000 }));
       const pic = d.reduce((a, b) => (b.v > a.v ? b : a)), fin = d.at(-1);
       const chantiers = k === "commences";
@@ -651,19 +886,56 @@ export const charts = [
     },
   },
   {
+    id: "logement-concentration",
+    title: "Peu de ménages possèdent une grande partie des logements loués",
+    subtitle: "Répartition des ménages et des logements des particuliers selon le nombre de logements possédés par le ménage, en 2017.",
+    data: CONCENTRATION,
+    source: { name: "Insee, France, portrait social 2021", url: URL_CONCENTRATION },
+    notes: "Lecture : la bande du haut suit les ménages qui possèdent au moins cinq logements, de leur part dans la population à leur part dans les logements loués. Un logement possédé par plusieurs ménages est compté dans le groupe de chacun ; les parts des logements sont ramenées à un total de 100 %. Logements possédés directement ou par une société civile immobilière, France hors Mayotte.",
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const C = [["menages", "Ménages"], ["parc", etroit ? "Logements\npossédés" : "Logements possédés"], ["loues", etroit ? "Logements\nloués" : "Logements loués"]];
+      const teinte = (p) => `color-mix(in srgb, var(--accent) ${p}%, var(--bg))`;
+      const couleurs = [MUTED, teinte(30), teinte(55), ACCENT, OCRE];
+      const d = partsParGroupe(rows).map((r, i) => ({ ...r, couleur: couleurs[i], texte: i < 3 ? ENCRE : "white" }));
+      const l = 0.27;
+      const parts = C.flatMap(([k], i) => { let y = 0; return d.map((r) => ({ ...r, k, i, v: r[k], y1: y, y2: (y += r[k]) })); });
+      const bandes = parts.flatMap((p) => [{ ...p, x: p.i - l, suite: `${p.i - 1}${p.nom}` }, { ...p, x: p.i + l, suite: `${p.i}${p.nom}` }]).filter((p) => p.x > 0 && p.x < 2);
+      return {
+        marginLeft: 8, marginRight: 8, marginTop: etroit ? 44 : 30, marginBottom: 8, height: 480,
+        x: { axis: null, domain: [-l, 2 + l] },
+        y: { axis: null, domain: [0, 100] },
+        color: { domain: d.map((r) => r.nom), range: couleurs, legend: true },
+        marks: [
+          Plot.areaY(bandes, { x: "x", y1: "y1", y2: "y2", z: "suite", fill: "nom", fillOpacity: 0.28 }),
+          Plot.rect(parts, { x1: (r) => r.i - l, x2: (r) => r.i + l, y1: "y1", y2: "y2", fill: "nom" }),
+          Plot.text(parts.filter((r) => r.v >= 2), { x: "i", y: (r) => (r.y1 + r.y2) / 2, text: (r) => (r.v < 10 ? pc1(r.v) : `${fmt.int(r.v)} %`), fill: "texte", fontWeight: 600 }),
+          Plot.text(C.map(([, nom], i) => ({ nom, i })), { x: "i", y: 100, text: "nom", dy: -8, lineAnchor: "bottom", fontWeight: 700 }),
+        ],
+        bulle: { data: parts.filter((r) => r.v > 0).map((r) => ({ ...r, milieu: (r.y1 + r.y2) / 2 })), x: "i", y: "milieu", pointeur: "xy", point: false, contenu: (r) => ({
+          titre: r.nom,
+          lignes: C.map(([k, nom]) => ({ nom: nom.replace("\n", " "), valeurs: [pc1(r[k])], fort: k === r.k })),
+        }) },
+      };
+    },
+  },
+  {
     id: "logement-multiproprietaires",
     title: "Plus on est aisé, plus on possède de logements",
     subtitle: "Niveau de vie annuel médian des personnes de 25 ans ou plus, selon le nombre de logements possédés, en 2022.",
-    data: MULTI,
-    source: { name: "Insee, base de la propriété foncière et des revenus (Insee Première n° 2046)", url: URL_MULTI },
-    notes: "Niveau de vie : revenu du ménage après impôts et prestations, rapporté au nombre de personnes. Médian : la moitié du groupe a plus, l'autre moitié moins. Les logements détenus par une société civile immobilière familiale sont compris. France hors Mayotte.",
-    plot: (rows, state, width = 800) => {
+    data: [MULTI, REPERES],
+    source: { name: "Insee, base de la propriété foncière et des revenus (Insee Première n° 2046) ; médiane nationale : Insee, enquête Revenus fiscaux et sociaux 2022", url: URL_MULTI },
+    notes: "Niveau de vie : revenu du ménage après impôts et prestations, divisé par le nombre d'unités de consommation (1 pour le premier adulte, 0,5 par autre personne de 14 ans ou plus, 0,3 par enfant). Un logement possédé à plusieurs compte pour chacun de ses propriétaires, même pour une petite part. France hors Mayotte ; la médiane de l'ensemble de la population porte sur tous les âges, en France métropolitaine.",
+    plot: ([rows, reperes], state, width = 800) => {
       const etroit = width < 600;
       const NOMS = { 0: "Aucun logement", 1: "1 logement", 2: "2 logements", "3-4": "3 ou 4", "5-9": "5 à 9", "10-plus": "10 ou plus" };
       const d = rows.map((r) => ({ ...r, nom: NOMS[r.logements] }));
+      const mediane = { nom: etroit ? "Médiane\nnationale" : "Médiane nationale", mediane: true, niveau_de_vie: reperes.find((r) => r.cle === "niveau-de-vie-median-2022").valeur };
+      d.push(mediane);
+      d.sort((a, b) => a.niveau_de_vie - b.niveau_de_vie);
       return barres(d, {
-        valeur: "niveau_de_vie", format: euros, etroit, marge: [116, 120], droite: 72,
-        bulle: (r) => ({ titre: r.nom, lignes: [{ nom: "Niveau de vie médian, par an", valeurs: [euros(r.niveau_de_vie)] }, { nom: "Part des 25 ans ou plus", valeurs: [pc1(r.part_personnes)] }] }),
+        valeur: "niveau_de_vie", format: euros, etroit, marge: [116, 144], droite: 72, mis: (r) => r.mediane,
+        bulle: (r) => ({ titre: r.nom.replace("\n", " "), lignes: [{ nom: "Niveau de vie médian, par an", valeurs: [euros(r.niveau_de_vie)] }, ...(r.mediane ? [] : [{ nom: "Part des 25 ans ou plus", valeurs: [pc1(r.part_personnes)] }])] }),
       });
     },
   },

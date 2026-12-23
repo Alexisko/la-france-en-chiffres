@@ -218,7 +218,7 @@ export function effortParis(classeur) {
 // Insee-Notaires, indices des prix des logements anciens : moyenne des quatre trimestres, base 100 en 2015
 const ZONES = {
   "france-appartements": "IPLA-FM-A", paris: "IPLA-DEP75-A", "petite-couronne": "IPLA-REG11_PC-A", lyon: "IPLA-A_69123-A", marseille: "IPLA-A_13055-A", "province-appartements": "IPLA-PR-A",
-  france: "IPLA-FM-E", FR10: "IPLA-REG11-E", FRL0: "IPLA-REG93-E", FRK2: "IPLA-REG82-E", FRE1: "IPLA-REG31-E",
+  france: "IPLA-FM-E", FR10: "IPLA-REG11-E", FRL0: "IPLA-REG93-E", FRK2: "IPLA-REG82-E",
 };
 export function prixLieux(classeur) {
   const rows = feuille(classeur, "Indices_v4");
@@ -234,14 +234,15 @@ export function prixLieux(classeur) {
 // Eurostat, revenu disponible brut des ménages par habitant, en euros (nama_10r_2hhinc)
 export async function revenuRegions(json) {
   const q = new URLSearchParams({ lang: "EN", unit: "EUR_HAB", na_item: "B6N", direct: "BAL", sinceTimePeriod: 2000 });
-  for (const g of ["FR", "FR10", "FRL0", "FRK2", "FRE1"]) q.append("geo", g);
+  for (const g of ["FR", "FR10", "FRL0", "FRK2"]) q.append("geo", g);
   const rows = tidy(await json(`${API}/nama_10r_2hhinc?${q}`)).sort((a, b) => (a.geo < b.geo ? -1 : a.geo > b.geo ? 1 : a.time - b.time));
   return { "revenu-regions.csv": csv("geo,year,status,value", rows.map((r) => [r.geo, r.time, r.status, r.value])) };
 }
 
 // Observatoires locaux des loyers : loyer médian au m² hors charges, tous locataires et locataires installés depuis moins d'un an.
 // `tableaux` : [{ code, year, rows }], une ligne de `rows` par ligne du fichier « Base_OP »
-export const AGGLOS = { 7501: "Paris", 6900: "Lyon", 5900: "Lille", 3300: "Bordeaux", 3400: "Montpellier", 1300: "Aix-Marseille", 3100: "Toulouse", "0600": "Nice", 4400: "Nantes", 6700: "Strasbourg", 3500: "Rennes" };
+const NOMS_AGGLOS = [["7501", "Paris"], ["6900", "Lyon"], ["5900", "Lille"], ["3300", "Bordeaux"], ["3400", "Montpellier"], ["1300", "Aix-Marseille"], ["3100", "Toulouse"], ["0600", "Nice"], ["4400", "Nantes"], ["6700", "Strasbourg"], ["3500", "Rennes"]];
+export const AGGLOS = Object.fromEntries(NOMS_AGGLOS);
 export function loyersAgglos(tableaux) {
   const nombre = (x) => Number(clean(x).replace(",", "."));
   const out = tableaux.map(({ code, year, rows }) => {
@@ -251,7 +252,7 @@ export function loyersAgglos(tableaux) {
     const recents = total.find((r) => /^1/.test(clean(r[9])));
     return [AGGLOS[code], year, tous ? nombre(tous[14]) : "", recents ? nombre(recents[14]) : "", tous ? nombre(tous[25]) : ""];
   });
-  const noms = Object.values(AGGLOS);
+  const noms = NOMS_AGGLOS.map(([, nom]) => nom);
   return { "loyers-agglos.csv": csv("agglomeration,year,median,median_recents,observations", out.filter((r) => r[2]).sort((a, b) => noms.indexOf(a[0]) - noms.indexOf(b[0]) || a[1] - b[1])) };
 }
 

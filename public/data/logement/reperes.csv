@@ -3,8 +3,6 @@ sans-domicile-2025,343000,https://www.insee.fr/fr/statistiques/9182850
 sans-domicile-2012,143000,https://www.insee.fr/fr/statistiques/9182850
 sans-domicile-2025-champ-2012-min,281000,https://www.insee.fr/fr/statistiques/9182850
 sans-domicile-2025-champ-2012-max,290000,https://www.insee.fr/fr/statistiques/9182850
-multiproprietaires-part-logements,65.3,https://www.insee.fr/fr/statistiques/8538622
-bailleurs-5-logements-part-proprietaires,4,https://www.insee.fr/fr/statistiques/8538622
 proprietaires-jeunes-modestes-1973,32,https://www.insee.fr/fr/statistiques/3622011
 proprietaires-jeunes-modestes-2013,16,https://www.insee.fr/fr/statistiques/3622011
 proprietaires-jeunes-aises-1973,45,https://www.insee.fr/fr/statistiques/3622011
@@ -24,3 +22,13 @@ logements-pour-1000-habitants,600,https://www.tresor.economie.gouv.fr/Articles/5
 prelevements-logement-2025-md,103.4,https://www.statistiques.developpement-durable.gouv.fr/rapport-du-compte-du-logement-2025
 besoins-2020-2030,3200000,https://www.tresor.economie.gouv.fr/Articles/572b5c4f-81c1-4879-ba96-50962e878252/files/7b57ca30-411c-4af3-8785-01924c8ef73d
 demandes-deja-hlm-pct,32.3,https://www.union-habitat.org/centre-de-ressources/economie-financement/la-demande-et-les-attributions-de-logement-social-fin-0
+effort-prive-median-2023,29.6,https://www.insee.fr/fr/statistiques/8612550
+niveau-de-vie-median-2022,24330,https://www.insee.fr/fr/statistiques/8216285
+menages-5-logements,1000000,https://www.insee.fr/fr/statistiques/5432517
+menages-5-logements-part-loues,50,https://www.insee.fr/fr/statistiques/5432517
+personnes-5-logements-2022,1218100,https://www.insee.fr/fr/statistiques/8538622
+dix-logements-sci,70.4,https://www.insee.fr/fr/statistiques/8538622
+encadrement-apur-effet,5.2,https://www.apur.org/sites/default/files/2025-06/rapport-impact_encadrement_loyers_paris.pdf
+encadrement-ipp-effet,2,https://www.ipp.eu/wp-content/uploads/2026/05/Note_IPP_Encadrement_des_loyers.pdf
+encadrement-ipp-effet-long,4,https://www.ipp.eu/wp-content/uploads/2026/05/Note_IPP_Encadrement_des_loyers.pdf
+encadrement-ipp-depassement,35.6,https://www.ipp.eu/wp-content/uploads/2026/05/Note_IPP_Encadrement_des_loyers.pdf
