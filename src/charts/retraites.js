@@ -27,12 +27,14 @@ const CAUSES_SCENARIOS = `${DIR}/causes-scenarios.csv`;
 const CAUSES_PARTS = `${DIR}/causes-contributions.csv`;
 const CHARGE = `${DIR}/personnes-a-charge.csv`;
 const PARTAGE = `${DIR}/age-partage.csv`;
+const VIE_NIVEAU = `${DIR}/esperance-niveau-de-vie.csv`;
 const CROISSANCE = `${DIR}/croissance.csv`;
 const PIB = "/data/depenses-publiques/pib.csv";
 
 export const URL_COR = "https://www.cor-retraites.fr/rapports-du-cor/rapport-annuel-cor-juin-2026-evolutions-perspectives-retraites-france";
 export const URL_DREES = "https://drees.solidarites-sante.gouv.fr/publications-communique-de-presse/panoramas-de-la-drees/261014-les-retraites-et-les-retraites-edition-2026";
 export const URL_ONU = "https://population.un.org/wpp/";
+export const URL_INSEE_VIE = "https://www.insee.fr/fr/statistiques/8670202?sommaire=8670204";
 export const URL_CAE = "https://cae-eco.fr/static/pdf/CAE094_Productivite_260917.pdf";
 const onu = { name: "calcul de notre part d'après l'ONU, World Population Prospects 2024, et les hypothèses centrales de l'Insee après 2023", url: URL_ONU };
 const cor = (detail) => ({ name: `Conseil d'orientation des retraites (COR), rapport annuel de juin 2026, ${detail}`, url: URL_COR });
@@ -838,6 +840,48 @@ export const charts = [
           lignes: [
             { nom: "Femmes", couleur: FEMMES, valeurs: [ans(r.duree)] },
             { nom: "Hommes", couleur: HOMMES, valeurs: [ans(v.get(`hommes|${r.year}`))] },
+          ],
+        }) },
+      };
+    },
+  },
+  {
+    id: "retraites-duree-niveau-de-vie",
+    title: "Moins de temps de retraite pour les plus modestes",
+    subtitle: "Nombre moyen d'années restant à vivre à 63 ans, ou risque de mourir avant cet âge, selon le niveau de vie.",
+    data: VIE_NIVEAU,
+    source: { name: "Insee, tables de mortalité par niveau de vie, 2020-2024", url: URL_INSEE_VIE },
+    notes: "La population est classée en vingt groupes de même taille, des 5\u00a0% les plus modestes (à gauche) aux 5\u00a0% les plus aisés (à droite). Le niveau de vie est la moyenne mensuelle du groupe, en euros. Le risque de mourir avant 63 ans porte sur les personnes en vie à 20 ans, avec la mortalité de 2020-2024. Dans la première vue, l'axe vertical ne part pas de zéro.",
+    controls: [{ key: "vue", options: [["esperance_63", "Années à vivre à 63 ans"], ["deces_avant_63", "Risque de mourir avant 63 ans"]] }],
+    plot: (rows, state, width = 800) => {
+      const etroit = width < 600;
+      const cle = state.vue;
+      const risque = cle === "deces_avant_63";
+      const format = risque ? pctInt : ans;
+      const periode = rows.map((r) => r.periode).sort().at(-1);
+      const d = rows.filter((r) => r.periode === periode);
+      const F = d.filter((r) => r.sexe === "femmes"), H = d.filter((r) => r.sexe === "hommes");
+      const homme = new Map(H.map((r) => [r.vingtile, r]));
+      const couleur = (r) => (r.sexe === "femmes" ? FEMMES : HOMMES);
+      const debuts = [F[0], H[0]], fins = [F.at(-1), H.at(-1)];
+      return {
+        marginLeft: risque ? 48 : 58,
+        marginRight: etroit ? 70 : 128,
+        marginBottom: 52,
+        y: { grid: true, label: null, domain: risque ? [0, 25] : [14, 28], ticks: 6, tickFormat: (t) => (risque ? `${t} %` : `${t} ans`) },
+        x: { label: "Niveau de vie mensuel moyen du groupe", labelAnchor: "center", labelArrow: "none", labelOffset: 44, domain: [0.2, 20], ticks: etroit ? [1, 10, 20] : [1, 5, 10, 15, 20], tickFormat: (v) => euros(homme.get(v).niveau_de_vie) },
+        marks: [
+          risque ? Plot.ruleY([0]) : null,
+          Plot.lineY(d, { x: "vingtile", y: cle, z: "sexe", stroke: couleur, strokeWidth: 2.5 }),
+          Plot.dot([...debuts, ...fins], { x: "vingtile", y: cle, fill: couleur, r: 4 }),
+          Plot.text(debuts, { x: "vingtile", y: cle, text: (r) => format(r[cle]), textAnchor: "start", dx: 8, dy: risque ? -10 : 14, fill: couleur, fontWeight: 600 }),
+          ...["femmes", "hommes"].map((s) => Plot.text(fins.filter((r) => r.sexe === s), { x: "vingtile", y: cle, text: (r) => `${s === "femmes" ? "Femmes" : "Hommes"}${etroit ? "\n" : " "}${format(r[cle])}`, textAnchor: "start", dx: 8, dy: risque ? (s === "femmes" ? 1 : -1) * (etroit ? 14 : 5) : 0, fill: couleur, fontWeight: 600 })),
+        ],
+        bulle: { data: F, x: "vingtile", y: cle, contenu: (r) => ({
+          titre: `${r.vingtile === 1 ? "Les 5 % les plus modestes" : r.vingtile === 20 ? "Les 5 % les plus aisés" : `De ${5 * (r.vingtile - 1)} % à ${5 * r.vingtile} % de la population`} : ${euros(r.niveau_de_vie)} par mois`,
+          lignes: [
+            { nom: "Femmes", couleur: FEMMES, valeurs: [risque ? pc1(r[cle]) : ans(r[cle])] },
+            { nom: "Hommes", couleur: HOMMES, valeurs: [risque ? pc1(homme.get(r.vingtile)[cle]) : ans(homme.get(r.vingtile)[cle])] },
           ],
         }) },
       };

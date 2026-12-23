@@ -4,6 +4,7 @@
 // Sources :
 //   COR, rapport annuel de juin 2026 (classeurs de données)  → comptes, projections, démographie, niveau de vie…
 //   Drees, « Les retraités et les retraites », édition 2026  → pensions, régimes, distribution, âge de départ, effectifs
+//   Insee, tables de mortalité par niveau de vie 2020-2024      → esperance-niveau-de-vie.csv
 //   Eurostat spr_exp_pens et ilc_pnp2                         → europe.csv
 //   OCDE, Panorama des pensions (DF_PAG)                       → ocde.csv
 //
@@ -11,7 +12,7 @@
 
 import { writeFile, mkdir } from "node:fs/promises";
 import { readXlsx } from "./lib/xlsx.mjs";
-import { cor, drees, eurostat, ocde, URL_OCDE } from "./lib/retraites.mjs";
+import { cor, drees, eurostat, insee, ocde, URL_OCDE } from "./lib/retraites.mjs";
 
 const DIR = "public/data/retraites";
 const COR = "https://www.cor-retraites.fr/sites/default/files";
@@ -28,6 +29,8 @@ const URLS_DREES = {
   F15: `${DREES}/RR2026%20-%20Fiche%2015%20-%20L%27a%CC%82ge%20moyen%20de%20de%CC%81part%20a%CC%80%20la%20retraite%20et%20son%20e%CC%81volution.xlsx`,
 };
 
+const URL_INSEE = "https://www.insee.fr/fr/statistiques/fichier/8670202/morta_niv.xlsx";
+
 async function get(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} pour ${url}`);
@@ -41,6 +44,7 @@ await mkdir(DIR, { recursive: true });
 const fichiers = {
   ...cor(await classeurs(URLS_COR)),
   ...drees(await classeurs(URLS_DREES)),
+  ...insee(await readXlsx(await (await get(URL_INSEE)).arrayBuffer())),
   ...(await eurostat(async (url) => (await get(url)).json())),
   ...ocde(await (await get(URL_OCDE)).text()),
 };

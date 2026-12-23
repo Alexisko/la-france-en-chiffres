@@ -5,7 +5,7 @@ import Toc from "../components/Toc.astro";
 import { readCsv } from "../lib/data.js";
 import { fmt } from "../charts/format.js";
 import { PAYS } from "../charts/depenses-publiques.js";
-import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE, URL_CAE, URL_ONU } from "../charts/retraites.js";
+import { ageTexte, comptesParAnnee, depensesMd, ocdeParPays, pensionsParRegime, URL_COR, URL_DREES, URL_OCDE, URL_CAE, URL_INSEE_VIE, URL_ONU } from "../charts/retraites.js";
 
 const D = "/data/retraites";
 const lire = (f) => readCsv(`${D}/${f}.csv`);
@@ -129,8 +129,15 @@ const ecartsFuturs = paysOcde.filter((r) => r["age-futur|hommes"] !== r["age-fut
 const partage = lire("age-partage");
 const pa0 = partage[0], paFin = partage.at(-1);
 const projEn = (a) => proj.find((r) => r.year === a);
-const ecartVie = (s) => lire("esperance-niveau-de-vie").find((r) => r.sexe === s).ecart_annees;
 const paMi = partage.find((r) => r.year === 2045);
+
+// Espérance de vie selon le niveau de vie : vingtile 1 (les 5 % les plus modestes) et 20 (les 5 % les plus aisés)
+const vieNiveau = lire("esperance-niveau-de-vie");
+const [perAvant, perApres] = [...new Set(vieNiveau.map((r) => r.periode))].sort();
+const vn = (s, v, per = perApres) => vieNiveau.find((r) => r.sexe === s && r.vingtile === v && r.periode === per);
+const ecartVie = (s) => vn(s, 20).esperance_naissance - vn(s, 1).esperance_naissance;
+const evol63 = (s, v) => vn(s, v).esperance_63 - vn(s, v, perAvant).esperance_63;
+const enMois = (x) => fmt.int(Math.abs(12 * x));
 
 // 6. Projections
 const fin = comptes.at(-1);
@@ -393,9 +400,22 @@ const toc = [
   </p>
   <p>
     <strong>Jusqu'au milieu des années 2040, les lois actuelles font déjà reculer le départ au moins aussi vite</strong> : le COR prévoit {ans(projEn(paMi.year).age)} en {paMi.year}. Ensuite, l'âge de départ n'augmenterait presque plus ({ans(ageFin.age)} en {ageFin.year}), alors que
-    la vie continuerait de s'allonger. Ces moyennes cachent de grands écarts : les 5 % d'hommes les plus aisés vivent <a href="https://www.insee.fr/fr/statistiques/fichier/version-html/8679561/IP2085.pdf">{fmt.int(ecartVie("hommes"))} ans de plus que les 5 % les plus modestes</a>, et l'écart est d'environ {fmt.int(ecartVie("femmes"))} ans pour les femmes.
+    la vie continuerait de s'allonger.
   </p>
   <Chart id="retraites-duree" />
+  <p>
+    <strong>Le temps de retraite dépend beaucoup du niveau de vie.</strong> À 63 ans, un âge proche de l'âge moyen de départ, les 5 % d'hommes les plus modestes ont en moyenne {ans(vn("hommes", 1).esperance_63)} à vivre et les 5 % les plus aisés {ans(vn("hommes", 20).esperance_63)}.
+    Pour les femmes, c'est {ans(vn("femmes", 1).esperance_63)} et {ans(vn("femmes", 20).esperance_63)}. Une partie de l'écart se crée avant même la retraite : avec la mortalité actuelle, {pctInt(vn("hommes", 1).deces_avant_63)} des hommes les plus modestes en vie à 20 ans
+    mourraient avant 63 ans, contre {pctInt(vn("hommes", 20).deces_avant_63)} des plus aisés. À la naissance, l'écart d'espérance de vie atteint {fmt.int(ecartVie("hommes"))} ans pour les hommes et {fmt.int(ecartVie("femmes"))} ans pour les femmes.
+  </p>
+  <p>
+    <strong>Après 63 ans, l'écart s'est creusé.</strong> Entre {perAvant} et {perApres}, une période en partie touchée par le Covid-19, le temps restant à vivre à 63 ans a baissé d'environ {enMois(evol63("hommes", 1))} mois pour les hommes les plus modestes, alors qu'il a augmenté d'environ {enMois(evol63("hommes", 20))} mois pour les plus aisés.
+    Un même recul de l'âge de départ ne pèse donc pas autant pour tous : une année de travail en plus représente {pctInt(100 / vn("hommes", 1).esperance_63)} du temps de retraite des hommes les plus modestes, contre {pctInt(100 / vn("hommes", 20).esperance_63)} pour les plus aisés.
+  </p>
+  <p>
+    Dans la réalité, tout le monde ne part pas au même âge. Les ouvriers partent en moyenne plus tôt que les cadres, mais cela ne suffit pas à compenser : vers 2018, ils passaient <a href="https://hal.science/hal-04105587v1">deux ans de moins à la retraite</a> pour les hommes, et huit mois de moins pour les femmes, selon l'Ined.
+  </p>
+  <Chart id="retraites-duree-niveau-de-vie" />
 
   <h3 id="age-normal-ocde"><span class="num">5.4</span>L'âge normal dans d'autres pays</h3>
   <p>
@@ -493,6 +513,10 @@ const toc = [
     pour une carrière commencée à 21 ans et avec la mortalité de chaque année ; c'est la moyenne des hommes ({ans(paFin.hommes)} en {paFin.year}) et des femmes ({ans(paFin.femmes)}). Dans la section 6.3, on suppose que le taux d'emploi est le même à tout âge entre 20 ans et le départ.
     Comme les seniors sont en réalité moins souvent en emploi, l'avantage d'un départ plus tardif est plutôt surestimé. La durée du travail vient de l'<a href="https://www.insee.fr/fr/statistiques/4238439?sommaire=4238781">Insee</a>, la productivité récente du <a href={URL_CAE}>Conseil d'analyse économique</a>
     et le PIB par habitant du projet Maddison, <a href="https://github.com/owid/co2-data">repris par Our World in Data</a>.
+  </p>
+  <p>
+    <strong>Espérance de vie selon le niveau de vie.</strong> Les <a href={URL_INSEE_VIE}>tables de l'Insee</a> classent les personnes en vingt groupes de même taille, selon le revenu disponible de leur ménage par unité de consommation, mesuré quelques années avant la période observée.
+    Elles décrivent la vie d'une personne qui resterait toujours dans le même groupe et connaîtrait à chaque âge la mortalité de {perApres}, des années marquées en partie par le Covid-19. Un écart ne prouve pas que l'argent en soit la cause : une mauvaise santé réduit aussi les revenus.
   </p>
   <p>
     <strong>Pensions.</strong> Les montants de la Drees sont des moyennes pour les retraités résidant en France qui ont une pension personnelle, dans un ou plusieurs régimes. Sauf mention contraire, ils sont bruts, c'est-à-dire avant CSG et cotisation maladie.

@@ -1,4 +1,4 @@
-// Construction des CSV de la page « Retraites » à partir du COR, de la Drees et d'Eurostat.
+// Construction des CSV de la page « Retraites » à partir du COR, de la Drees, de l'Insee et d'Eurostat.
 // Les fonctions reçoivent leurs fonctions de lecture (réseau) en argument et renvoient
 // { nomDeFichier: texteCSV } : elles fonctionnent dans Node comme dans un navigateur.
 
@@ -238,4 +238,21 @@ export function ocde(texte) {
     .filter((r) => r.geo in OCDE && r.m in MESURES_OCDE && (r.sexe === "F" || r.sexe === "M") && r.v !== "")
     .sort((a, b) => mesures.indexOf(a.m) - mesures.indexOf(b.m) || geos.indexOf(a.geo) - geos.indexOf(b.geo) || a.sexe.localeCompare(b.sexe) || a.year - b.year);
   return { "ocde.csv": csv("mesure,geo,sexe,year,value", rows.map((r) => [MESURES_OCDE[r.m], OCDE[r.geo], r.sexe === "F" ? "femmes" : "hommes", r.year, Number(r.v)])) };
+}
+
+// Insee, tables de mortalité par niveau de vie. Vingtile 1 : les 5 % les plus modestes ; 20 : les 5 % les plus aisés.
+// `esperance_63` : années restant à vivre à 63 ans ; `deces_avant_63` : part des personnes en vie à 20 ans qui meurent avant 63 ans.
+export function insee(classeur) {
+  const niveaux = classeur["Pour information"].filter((r) => /^\d+ *- *\d+ *%/.test(clean(r?.[0])));
+  const lignes = Object.entries(classeur).flatMap(([nom, rows]) => {
+    const [, sexe, debut, fin] = nom.match(/^([FH]) - (\d{4})_(\d{4})$/) ?? [];
+    if (!sexe) return [];
+    const colonne = debut === "2020" ? 2 : 1;
+    const v = (age, vingtile, k) => Number(rows.find((r) => r?.[0] === String(age))[1 + 3 * vingtile + k]);
+    return niveaux.map((r, i) => [
+      sexe === "F" ? "femmes" : "hommes", `${debut}-${fin}`, i + 1, Number(r[colonne]),
+      round(v(0, i + 1, 2), 3), round(v(63, i + 1, 2), 3), round(100 * (1 - v(63, i + 1, 1) / v(20, i + 1, 1)), 2),
+    ]);
+  });
+  return { "esperance-niveau-de-vie.csv": csv("sexe,periode,vingtile,niveau_de_vie,esperance_naissance,esperance_63,deces_avant_63", lignes) };
 }
